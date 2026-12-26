@@ -12,16 +12,30 @@
   :root { font-family: system-ui, sans-serif; color: #221a14; }
   * { box-sizing: border-box; }
   body { margin: 0; min-height: 100dvh; background: #c98f6f; }
-  body[data-screen="turn"], body[data-screen="player"] { background: #8d9160; }
+  body[data-screen="turn"], body[data-screen="player"] { background: #abb27c; }
+  body[data-screen="check"] { background: #8fb3b0; }
+  body[data-screen="reveal"] { background: #dcab55; }
   main { padding: 20px; max-width: 900px; margin: 0 auto; }
   body[data-screen="player"] main { padding: 0; max-width: none; }
   h1 { font-size: 34px; margin: 0 0 12px; }
+  h2 { font-size: 24px; margin: 20px 0 6px; }
   p, li, label, legend { font-size: 21px; line-height: 1.4; }
   button { font: inherit; font-size: 22px; padding: 16px 22px; margin: 6px 6px 6px 0; border: 2px solid #221a14; border-radius: 14px; background: #f6ead8; color: inherit; }
   button[aria-pressed="true"], button.main { background: #221a14; color: #f6ead8; }
+  button:disabled { opacity: 0.4; }
+  button.big { flex: 1; min-height: 160px; font-size: 34px; }
+  .choices { display: flex; gap: 8px; }
   button.huge { width: 100%; min-height: 220px; font-size: 44px; }
-  input { font: inherit; font-size: 24px; width: 130px; padding: 10px; }
-  input.link { width: 100%; }
+  input, textarea { font: inherit; font-size: 20px; padding: 10px; }
+  .wide { display: block; width: 100%; margin: 6px 0 16px; }
+  .timeline { display: flex; flex-wrap: wrap; gap: 8px; }
+  .timeline span, .card { background: #f6ead8; border-radius: 10px; padding: 8px 14px; font-weight: 700; }
+  .gaps { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+  .gaps .card { text-align: center; font-size: 21px; }
+  button.gap { margin: 0; padding: 12px; border-style: dashed; background: transparent; }
+  button.gap[aria-pressed="true"] { background: #221a14; border-style: solid; }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 20px; }
+  .row b { width: 90px; } .row .time { min-width: 150px; } .row button { padding: 12px 14px; margin: 3px 0; }
   fieldset { border: 0; padding: 0; margin: 0 0 14px; }
   /* 16:9, as large as fits, with room for one line of text and a button underneath. */
   #player-box { width: min(100vw, calc((100dvh - 150px) * 16 / 9)); aspect-ratio: 16 / 9; margin: 0 auto; }
@@ -34,6 +48,7 @@
 </head>
 <body>
 <main id="main"></main>
-<script src="app.js"></script>
+<script src="rules.js?v=2"></script>
+<script src="app.js?v=2"></script>
 </body>
 </html>
