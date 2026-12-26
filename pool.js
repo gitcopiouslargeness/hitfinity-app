@@ -1,0 +1,293 @@
+"use strict";
+
+// The Song pool screen, and swapping files with the Mac. It shows counts, never songs.
+
+const LISTS = {
+  always_include: { label: "Always include", hint: "Artists or styles you love", add: "One artist or style" },
+  never_include: {
+    label: "Never include", hint: "Artists, songs or styles", add: "One artist, song or style",
+    note: "For a song, you can add the artist: song by artist. A ban works at once. The song counts don't change, because that would tell you what was in the pool.",
+  },
+  seed_playlists: {
+    label: "Learn from a playlist", hint: "Paste a YouTube playlist link", add: "YouTube playlist link",
+    note: "You know these songs already, so choose if they may come up in a game.",
+  },
+};
+
+const pool = {
+  settings: load("poolSettings") ?? PoolRules.DEFAULTS,
+  changes: load("poolChanges") ?? [], // Choices the Mac hasn't confirmed yet.
+  sentThrough: load("poolSentThrough") ?? 0,
+  pack: load("poolPack"), // Songs from the Mac, still encoded.
+};
+let poolSongs = null; // Decoded once, in memory only.
+const dialog = document.createElement("dialog");
+dialog.id = "pool-dialog";
+document.body.append(dialog);
+
+const heardIds = () => new Set((load("heard") ?? []).map((song) => song.id));
+const unsent = () => pool.changes.filter((change) => change.at > pool.sentThrough).length;
+const plural = (n, word) => `${n.toLocaleString("en-US")} ${word}${n === 1 ? "" : "s"}`;
+
+function savePool() {
+  localStorage.setItem("poolSettings", JSON.stringify(pool.settings));
+  localStorage.setItem("poolChanges", JSON.stringify(pool.changes));
+  localStorage.setItem("poolSentThrough", JSON.stringify(pool.sentThrough));
+}
+
+function changePool(...changes) {
+  for (const change of changes) {
+    pool.settings = PoolRules.applyChange(pool.settings, change);
+    pool.changes = PoolRules.recordChange(pool.changes, change, Math.max(Date.now(), pool.settings.phone_changes_through + 1));
+  }
+  savePool();
+}
+
+function poolCounts() {
+  poolSongs ??= pool.pack ? PoolRules.songsIn(pool.pack) : [];
+  return PoolRules.count(poolSongs, pool.settings, heardIds(), pool.pack?.test ?? false);
+}
+
+const box = (x, y, w, h) => `left:${x}px;top:${y}px;width:${w}px;height:${h}px;`;
+
+function fitPool() {
+  const scale = Math.min(innerWidth / 851, innerHeight / 800, 1.3);
+  document.documentElement.style.setProperty("--pool-scale", scale);
+}
+window.addEventListener("resize", fitPool);
+
+// ---------- the screen ----------
+
+function listSummary(key) {
+  const entries = pool.settings[key];
+  if (key === "seed_playlists") return entries.length ? plural(entries.length, "playlist") : "";
+  return entries.join(", ");
+}
+
+function poolScreen() {
+  const { settings } = pool;
+  const counts = poolCounts();
+  const most = Math.max(1, ...Object.values(counts.decades));
+  const typed = document.getElementById("pool-words")?.value ?? settings.description;
+  const focused = document.activeElement?.closest?.("[data-key]")?.dataset.key;
+  const waiting = unsent();
+  show("pool", `<div id="pool">
+    <h1 style="${box(28, 22, 480, 60)}font-size:46px">Song pool</h1>
+    <div id="pool-ready" style="${box(500, 24, 323, 56)}"><b class="u">${counts.ready.toLocaleString("en-US")} ready</b><br>
+      ${pool.pack?.test ? "test songs only" : `never heard, goal ${counts.goal.toLocaleString("en-US")}`}</div>
+    <textarea id="pool-words" aria-label="Describe your song pool" autocomplete="off" style="${box(28, 96, 646, 86)}">${esc(typed)}</textarea>
+    <button id="pool-apply" class="ink" style="${box(686, 96, 137, 86)}font-size:22px">Apply</button>
+    <h2 style="${box(28, 198, 390, 26)}">How much from each decade</h2>
+    <div style="${box(28, 232, 390, 440)}display:grid;gap:8px;align-content:start">
+      ${PoolRules.DECADES.map((decade) => {
+        const amount = settings.decades[decade];
+        return `<div class="decade"><span>${decade}</span>
+          <button data-key="less ${decade}" data-decade="${decade}" data-step="-1" ${amount === 0 ? "disabled" : ""} aria-label="Fewer ${decade} songs">&minus;</button>
+          <div class="bar" style="--w:${(counts.decades[decade] / most) * 100}%"><b>${PoolRules.DECADE_AMOUNTS[amount]}, ${counts.decades[decade]}</b></div>
+          <button data-key="more ${decade}" data-decade="${decade}" data-step="1" ${amount === PoolRules.MOST.decades ? "disabled" : ""} aria-label="More ${decade} songs">+</button></div>`;
+      }).join("")}</div>
+    <div class="fame" style="${box(28, 624, 390, 52)}">
+      ${Object.entries(PoolRules.FAMILIARITY).map(([kind, name]) => {
+        const amount = PoolRules.DECADE_AMOUNTS[settings.familiarity[kind]];
+        return `<button data-key="fame ${kind}" data-fame="${kind}" class="${amount === "None" ? "no" : ""}" aria-label="${name}: ${amount}, ${counts.familiarity[kind]} songs. Tap to change.">
+          ${name}<small>${amount}, ${counts.familiarity[kind]}</small></button>`;
+      }).join("")}</div>
+    <h2 style="${box(450, 198, 373, 26)}">Genres: tap for more, again to ban</h2>
+    <div class="genres" style="${box(450, 232, 373, 212)}">
+      ${Object.entries(PoolRules.GENRES).map(([genre, name]) => {
+        const amount = settings.genres[genre];
+        return `<button data-key="genre ${esc(genre)}" data-genre="${esc(genre)}" class="${["no", "", "more"][amount]}" aria-label="${esc(name)}, ${["never", "normal", "more"][amount]}, ${counts.genres[genre]} songs">
+          ${esc(name)}${amount ? ` <small>${counts.genres[genre]}</small>` : ""}</button>`;
+      }).join("")}</div>
+    <div style="${box(450, 450, 373, 230)}display:grid;gap:5px;align-content:start">
+      ${Object.entries(LISTS).map(([key, { label, hint }]) => {
+        const summary = listSummary(key);
+        return `<div><h2>${label}</h2><button class="field ${summary ? "" : "empty"}" data-key="${key}" data-list="${key}" aria-label="${label}: ${esc(summary || "nothing yet")}">${esc(summary || hint)}</button></div>`;
+      }).join("")}</div>
+    <button id="pool-save" class="ink big" style="${box(28, 686, 540, 88)}">Save and set up a game</button>
+    <button id="pool-swap" class="big" style="${box(580, 686, 243, 88)}font-size:21px">Swap with Mac<small>${waiting ? `${plural(waiting, "change")} to send` : "nothing to send"}</small></button>
+  </div>`);
+  fitPool();
+  if (focused) main.querySelector(`[data-key="${CSS.escape(focused)}"]`)?.focus();
+
+  onAll("[data-decade]", ({ dataset: { decade, step } }) => {
+    changePool({ path: `decades.${decade}`, value: settings.decades[decade] + Number(step) });
+    poolScreen();
+  });
+  onAll("[data-genre]", ({ dataset: { genre } }) => {
+    changePool({ path: `genres.${genre}`, value: [1, 2, 0][settings.genres[genre]] });
+    poolScreen();
+  });
+  onAll("[data-fame]", ({ dataset: { fame } }) => {
+    changePool({ path: `familiarity.${fame}`, value: (settings.familiarity[fame] + 1) % (PoolRules.MOST.familiarity + 1) });
+    poolScreen();
+  });
+  onAll("[data-list]", ({ dataset: { list } }) => listDialog(list));
+  on("pool-apply", () => applyWords(poolScreen));
+  on("pool-save", () => {
+    if (document.getElementById("pool-words").value.trim() === pool.settings.description) return setupScreen();
+    applyWords(setupScreen); // Words typed but not applied yet are never lost.
+  });
+  on("pool-swap", () => swapDialog());
+}
+
+// ---------- pop-ups ----------
+
+function openDialog(html, buttons) {
+  dialog.innerHTML = html;
+  for (const [id, handler] of Object.entries(buttons)) document.getElementById(id).addEventListener("click", handler);
+  if (!dialog.open) dialog.showModal();
+}
+
+dialog.addEventListener("close", () => { if (document.body.dataset.screen === "pool") poolScreen(); });
+
+function applyWords(after) {
+  const words = document.getElementById("pool-words").value.trim();
+  const heard = PoolRules.understand(words, pool.settings);
+  changePool({ path: "description", value: words }, ...heard.changes);
+  poolScreen();
+  const lines = PoolRules.readBack(heard.changes);
+  const notes = [
+    !lines.length && "I didn't find a decade, genre or type of song in that, so those stay the same.",
+    heard.onlyGenre && "I set that genre to more. To get nothing else, ban the other genres.",
+    heard.explicit && "Explicit songs are switched on or off for each game night, not here.",
+    "Your own words also guide which songs are added next.",
+  ].filter(Boolean);
+  openDialog(`
+    <h1>Here's what I heard</h1>
+    ${lines.length ? `<ul>${lines.map((line) => `<li>${esc(line)}</li>`).join("")}</ul>` : ""}
+    ${heard.unknownBans.map((ban, i) => `<div class="entry"><span>${esc(ban)}</span><button id="ban-${i}">Ban this too</button></div>`).join("")}
+    ${notes.map((note) => `<p>${note}</p>`).join("")}
+    <button id="heard-ok" class="ink wide">OK</button>`, {
+    "heard-ok": () => { dialog.close(); after(); },
+    ...Object.fromEntries(heard.unknownBans.map((ban, i) => [`ban-${i}`, ({ currentTarget }) => {
+      changePool({ path: "never_include", add: ban });
+      currentTarget.disabled = true;
+      currentTarget.textContent = "Banned";
+    }])),
+  });
+}
+
+function listDialog(key, message = "") {
+  const { label, add, note } = LISTS[key];
+  const isPlaylist = key === "seed_playlists";
+  const entries = pool.settings[key];
+  const addButtons = isPlaylist
+    ? '<button id="add-learn" class="ink">Learn from it only</button><button id="add-songs" class="ink">Use its songs too</button>'
+    : '<button id="add" class="ink">Add</button>';
+
+  function addEntry(includeSongs) {
+    const text = document.getElementById("entry").value.trim();
+    if (!text) return;
+    if (isPlaylist) {
+      if (!PoolRules.playlistId(text)) return listDialog(key, "That isn't a YouTube playlist link. Open the playlist, tap Share, then Copy link.");
+      changePool({ path: key, add: { link: text, include_songs: includeSongs } });
+      return listDialog(key, "Added.");
+    }
+    const genre = PoolRules.genreNamed(text);
+    if (genre) {
+      const never = key === "never_include";
+      changePool({ path: `genres.${genre}`, value: never ? 0 : 2 });
+      return listDialog(key, `${PoolRules.GENRES[genre]} has its own button. I set it to ${never ? "never" : "more"}.`);
+    }
+    changePool({ path: key, add: text });
+    listDialog(key, key === "never_include" ? "Banned." : "Added.");
+  }
+
+  openDialog(`
+    <h1>${label}</h1>
+    ${note ? `<p>${note}</p>` : ""}
+    <form id="entry-form"><input id="entry" type="${isPlaylist ? "url" : "text"}" placeholder="${add}" aria-label="${add}" autocomplete="off" autocapitalize="words" maxlength="200">
+      <div class="buttons">${addButtons}</div></form>
+    <p role="status">${esc(message)}</p>
+    <div class="entries">${entries.map((entry, i) => `<div class="entry">
+      <span>${isPlaylist ? `Playlist ${i + 1}, ${entry.include_songs ? "songs may come up" : "learn from it only"}` : esc(entry)}</span>
+      <button id="remove-${i}" aria-label="Remove ${isPlaylist ? `playlist ${i + 1}` : esc(entry)}">Remove</button></div>`).join("")}</div>
+    <button id="list-done" class="wide">Done</button>`, {
+    ...(isPlaylist ? { "add-learn": () => addEntry(false), "add-songs": () => addEntry(true) } : { add: () => addEntry() }),
+    "list-done": () => dialog.close(),
+    ...Object.fromEntries(entries.map((entry, i) => [`remove-${i}`, () => {
+      changePool({ path: key, remove: entry });
+      listDialog(key, "Removed.");
+    }])),
+  });
+  // Each button has its own handler. Enter on the keyboard adds a name, but a playlist needs a choice.
+  document.getElementById("entry-form").addEventListener("submit", (event) => event.preventDefault());
+}
+
+// ---------- swapping files with the Mac ----------
+
+function swapDialog(message = "") {
+  const waiting = unsent();
+  const { pack } = pool;
+  const loaded = pack
+    ? `Last loaded: ${plural(pack.songs.length, pack.test ? "test song" : "song")}, made ${new Date(pack.made_at).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })}.`
+    : "No songs loaded yet.";
+  openDialog(`
+    <h1>Swap with Mac</h1>
+    <p>Do this between games. The phone never needs the Mac while you play.</p>
+    <p role="status"><b>${esc(message)}</b></p>
+    <h2>1. Send your choices</h2>
+    <p>${waiting ? `${plural(waiting, "change")} to send.` : "No new changes."} This also sends which songs you've heard, without naming them.</p>
+    <button id="send" class="ink wide">Send to Mac</button>
+    <h2>2. Load new songs</h2>
+    <p>${loaded}</p>
+    <label class="file ink">Load songs<input id="songs-file" type="file" accept=".txt,text/plain"></label>
+    <button id="swap-done" class="wide">Done</button>`, {
+    send: sendToMac,
+    "swap-done": () => dialog.close(),
+  });
+  document.getElementById("songs-file").addEventListener("change", async (event) => {
+    const [file] = event.target.files;
+    if (file) swapDialog(loadSongs(await file.text().catch(() => "")));
+  });
+}
+
+async function sendToMac() {
+  const through = pool.changes.at(-1)?.at ?? pool.sentThrough;
+  const content = JSON.stringify({
+    format: 1, kind: "phone", made_at: new Date().toISOString(),
+    changes: pool.changes, heard: load("heard") ?? [], flags: load("flags") ?? [],
+  });
+  const file = new File([content], "hitfinity-phone.txt", { type: "text/plain" });
+  let message = "Sent. Changes stay on this phone until the Mac confirms them.";
+  if (navigator.canShare?.({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file] });
+    } catch (error) {
+      return swapDialog(error.name === "AbortError" ? "Not sent." : "The phone couldn't share the file. Try again.");
+    }
+  } else {
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(file);
+    link.download = file.name;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+    message = "Saved hitfinity-phone.txt in Downloads. Move it to the Mac.";
+  }
+  pool.sentThrough = through;
+  savePool();
+  swapDialog(message);
+}
+
+// Returns what to tell the person.
+function loadSongs(text) {
+  const { problem, pack, settings } = PoolRules.readSongsFile(text);
+  if (problem) return problem;
+  if (pool.pack && pool.pack.test === pack.test && Date.parse(pack.made_at) < Date.parse(pool.pack.made_at)) {
+    return "That file is older than the songs already here, so nothing changed.";
+  }
+  try {
+    localStorage.setItem("poolPack", JSON.stringify(pack));
+  } catch {
+    return "The phone is out of space for songs, so nothing changed.";
+  }
+  pool.pack = pack;
+  poolSongs = null;
+  Object.assign(pool, PoolRules.mergeSettings(settings, pool.changes));
+  savePool();
+  const words = document.getElementById("pool-words");
+  if (words) words.value = pool.settings.description;
+  navigator.storage?.persist?.(); // Asks the phone not to clear the songs when space runs low.
+  return `Loaded. ${plural(poolCounts().ready, "song")} ready.`;
+}

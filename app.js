@@ -94,6 +94,7 @@ function setupScreen() {
     <p id="problem" role="alert"></p>
     <button id="start" class="main">Start the game</button>
     <button id="tune">Check start points</button>
+    <button id="song-pool">Song pool</button>
     <footer>
       <a href="https://www.youtube.com/t/terms">YouTube Terms of Service</a>
       <a href="https://policies.google.com/privacy">Google Privacy Policy</a>
@@ -122,6 +123,7 @@ function setupScreen() {
     };
     go("level");
   });
+  on("song-pool", () => poolScreen());
   on("tune", () => { if (readForm()) tuneScreen(); });
 }
 
