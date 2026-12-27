@@ -257,6 +257,7 @@ function situation() {
 }
 
 function djScreen() {
+  const canSwap = game.message && game.failed !== false; // Only when the video failed, so cutting a clip short is no way to get another song.
   const name = esc(dj().name);
   const guesser = esc(active().name);
   stage("dj", `
@@ -268,7 +269,7 @@ function djScreen() {
     ${game.message ? `<p role="alert" style="${box(28, 398, 795, 52)}font-size:20px;background:var(--paper);border-radius:16px;padding:4px 16px;display:grid;align-items:center">${esc(game.message)}</p>` : ""}
     <button id="play" class="ink big" style="${game.message ? box(28, 462, 795, 244) : box(28, 402, 795, 304)}font-size:${dj().name.length > 8 ? 42 : 58}px">I'm ${name}. <br>Play it<small style="font-size:21px;margin-top:14px">Only ${name} should tap this. It shows the answer.</small></button>
     <button id="table" style="${box(28, 718, 190, 60)}">See the table</button>
-    ${game.message ? `<button id="swap" style="${box(583, 718, 240, 60)}">Use a different song</button>` : ""}`);
+    ${canSwap ? `<button id="swap" style="${box(583, 718, 240, 60)}">Use a different song</button>` : ""}`);
   on("play", () => {
     if (!document.fullscreenElement) holdStill(); // Only after the app was closed and reopened here.
     game.message = "";
@@ -281,12 +282,19 @@ function djScreen() {
         keepSpeakerAwake(); // Until the answer.
         return go("place");
       }
+      game.failed = Boolean(clip.error);
       game.message = clip.error ? `That didn't play: ${clip.error}. Try again, or use a different song.` : "The clip was cut short. Play it again.";
       go("dj");
     });
   });
   on("table", () => tableScreen(djScreen));
-  if (game.message) on("swap", swapSong);
+  if (canSwap) on("swap", swapSong);
+}
+
+// Like a mulligan: each player may turn down one song in a game. A video that won't play is swapped without using it up.
+function badClip() {
+  active().usedBadClip = true;
+  swapSong();
 }
 
 // A clip that plays badly or not at all: flag it for the Mac, and give the same player another song.
@@ -318,7 +326,7 @@ function queue() {
 }
 
 function placeScreen() {
-  const { name, cards } = active();
+  const { name, cards, usedBadClip } = active();
   const arrow = (path) => `<svg width="22" height="24" viewBox="0 0 22 24" fill="none" stroke="#17131a" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;
   stage("place", `
     <div id="dial" class="${cards.length > 15 ? "crowded" : ""}"><div class="sheen"></div>
@@ -329,7 +337,7 @@ function placeScreen() {
     <div id="arm"></div><div id="pivot"></div>
     <div style="${box(24, 24, 250, 120)}"><h1 class="ellipsis" style="font-size:42px">${esc(name)}</h1><p style="font-size:20px;margin-top:6px;line-height:1.28">${plural(cards.length, "card")},<br>${isLastChance() ? "last chance" : game.extra ? "extra innings" : `${toGo(active())} to go`}</p></div>
     ${queue()}
-    <button id="bad" style="${box(24, 584, 116, 58)}font-size:17px">Bad clip</button>
+    <button id="bad" style="${box(24, 584, 116, 58)}font-size:17px;padding:4px;line-height:1.15" ${usedBadClip ? "disabled" : ""}>Bad clip<br><span style="font-size:14px">${usedBadClip ? "used" : "once a game"}</span></button>
     <button id="again" class="big" style="${box(24, 652, 150, 124)}font-size:20px">Hear it again</button>
     <button id="drop" class="ink big" style="${box(645, 652, 182, 124)}">Drop it<small>and see the answer</small></button>`);
   aimNeedle();
@@ -338,7 +346,7 @@ function placeScreen() {
   });
   on("queue", () => tableScreen(placeScreen));
   on("again", () => { holdStill(); go("dj"); });
-  on("bad", swapSong);
+  on("bad", badClip);
   on("drop", reveal);
 
   // Touch anywhere on the record and slide.
