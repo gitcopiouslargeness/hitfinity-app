@@ -45,11 +45,8 @@ function songsFor({ test, explicit }) {
 }
 
 function draw(cards) {
-  const songs = songsFor(game);
-  const unused = songs.filter((song) => !game.used.includes(song.id));
-  // There are only a few test songs, so in a test game they come around again.
-  const again = game.test ? songs.filter((song) => !cards.some((card) => card.id === song.id)) : [];
-  const song = Rules.pick(unused.length ? unused : again, cards);
+  // Starting cards, swapped songs and wrong guesses are all in game.used, so nothing comes up twice in a game.
+  const song = Rules.pick(songsFor(game).filter((s) => !game.used.includes(s.id)), cards);
   if (song) game.used.push(song.id);
   return song;
 }
@@ -67,7 +64,7 @@ function flagClip() {
 
 function nextSong(message = "") {
   const song = draw(active().cards);
-  Object.assign(game, { song: song && PoolRules.writeSong(song), gap: null, result: null, message });
+  Object.assign(game, { song: song && PoolRules.writeSong(song), gap: null, result: null, sameYear: null, message });
   go(song ? "dj" : "out");
 }
 
@@ -98,6 +95,8 @@ function readyCount() {
   return PoolRules.count(songs, pool.settings, heardIds(), false).ready;
 }
 
+const testCount = () => songsFor({ test: true, explicit: setup.explicit }).length;
+
 function setupScreen(problem = "") {
   const needs = estimates[`${setup.players} ${setup.target}`] ??= Rules.estimate(setup.players, setup.target);
   const ready = readyCount();
@@ -120,7 +119,7 @@ function setupScreen(problem = "") {
     <div style="${box(450, 98, 373, 150)}">${stepper("players", "Players or teams")}${stepper("target", "Cards to win")}</div>
     <svg style="${box(446, 262, 380, 380)}" viewBox="0 0 380 380" aria-hidden="true"><circle cx="190" cy="190" r="186" fill="#17131a"/><g fill="none" stroke="#3a323f" stroke-width="2"><circle cx="190" cy="190" r="166"/><circle cx="190" cy="190" r="150"/><circle cx="190" cy="190" r="134"/></g><circle cx="190" cy="190" r="118" fill="#e9b44c"/></svg>
     <div style="${box(536, 364, 200, 176)}display:flex;flex-direction:column;justify-content:center;text-align:center;gap:5px"><span>First to ${setup.target} wins</span><b class="u" style="font-size:35px">${minutesText(needs.minutes)}</b><span>about ${needs.songs} songs</span></div>
-    ${pool.testPack ? `<button id="start-test" style="${box(500, 676, 272, 76)}box-shadow:inset 0 0 0 3px var(--ink);background:none">Try it with test songs<br><span style="font-size:15px">Not a real game</span></button>` : ""}
+    ${pool.testPack ? `<button id="start-test" style="${box(500, 676, 272, 76)}box-shadow:inset 0 0 0 3px var(--ink);background:none">Try it with test songs<br><span style="font-size:15px">Short game, ${plural(testCount(), "song")}</span></button>` : ""}
     <div class="links" style="${box(28, 766, 795, 24)}"><a href="https://www.youtube.com/t/terms">YouTube Terms of Service</a><a href="https://policies.google.com/privacy">Google Privacy Policy</a></div>`);
 
   const keep = () => localStorage.setItem("setup", JSON.stringify({ names: setup.names, players: setup.players, target: setup.target }));
@@ -167,9 +166,9 @@ function askThenStart(test) {
 function firstScreen() {
   stage("table", `
     <h1 style="${box(28, 28, 795, 50)}font-size:38px">Everyone starts with one card</h1>
-    <p style="${box(28, 80, 795, 28)}font-size:20px">Copy yours onto a real card. It counts toward the ${game.target} you need.</p>
+    <p style="${box(28, 80, 795, 28)}font-size:20px">Copy yours onto a real card, with the month. It counts toward the ${game.target} you need.</p>
     <div class="rows" style="${box(28, 118, 795, 540)}">${game.players.map(({ name, cards: [card] }) =>
-      `<div><div class="who ellipsis">${esc(name)}</div><div class="first"><b>${Rules.yearOf(card.date)}</b><span>${esc(card.title)}, ${esc(card.artist)}</span></div></div>`).join("")}</div>
+      `<div><div class="who ellipsis">${esc(name)}</div><div class="first"><b>${Rules.yearOf(card.date)}<small>${Rules.monthDay(card.date)}</small></b><span>${esc(card.title)}, ${esc(card.artist)}</span></div></div>`).join("")}</div>
     <button id="next" class="ink big" style="${box(28, 676, 795, 98)}font-size:30px">Pass the phone to ${esc(active().name)}</button>`);
   on("next", () => { holdStill(); nextSong(); });
 }
@@ -221,7 +220,7 @@ let angles = [];
 
 function gapLabel(cards, gap) {
   const line = (word, i) => {
-    const small = Rules.smallDate(cards, i);
+    const small = Rules.monthDay(cards[i].date);
     return `<span>${word}${small ? ` ${small},` : ""}</span><b class="u">${Rules.yearOf(cards[i].date)}</b>`;
   };
   return (gap > 0 ? line("after", gap - 1) : "") + (gap < cards.length ? line("before", gap) : "");
@@ -238,7 +237,7 @@ function placeScreen() {
   const arrow = (path) => `<svg width="22" height="24" viewBox="0 0 22 24" fill="none" stroke="#17131a" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;
   stage("place", `
     <div id="dial" class="${cards.length > 15 ? "crowded" : ""}"><div class="sheen"></div>
-      ${cards.map((card, i) => `<div class="year" data-card="${i}"><span>${Rules.yearOf(card.date)}<small>${Rules.smallDate(cards, i)}</small></span></div>`).join("")}
+      ${cards.map((card, i) => `<div class="year" data-card="${i}"><span>${Rules.yearOf(card.date)}<small>${Rules.monthDay(card.date)}</small></span></div>`).join("")}
       <div id="mark" hidden>?</div><div id="label"></div>
       <button class="nudge" data-nudge="-1" aria-label="Earlier" style="left:126px">${arrow("M15 3 5 12l10 9")}</button>
       <button class="nudge" data-nudge="1" aria-label="Later" style="left:494px">${arrow("M7 3l10 9-10 9")}</button></div>
@@ -326,6 +325,7 @@ function reveal() {
   const card = cardOf(currentSong());
   game.result = Rules.judge(active().cards, game.gap, card.date);
   game.revealed = card;
+  game.sameYear = Rules.sameYear(active().cards, game.gap, card);
   if (game.result === "right") active().cards.splice(game.gap, 0, card);
   go("reveal");
 }
@@ -377,20 +377,40 @@ function advance() {
   nextSong();
 }
 
+// Shows how a shared year was settled: the cards in the order they came out, and what that means for the guess.
+function sameYearBox() {
+  const { settledBy, earlier, later } = game.sameYear;
+  const year = Rules.yearOf(game.revealed.date);
+  const owner = `${esc(active().name)}'s card`;
+  const [head, reason] = {
+    month: [`Both are from ${year}, so the month decided it.`, ""],
+    day: [`Both are from the same month of ${year}, so the day decided it.`, ""],
+    "same day": ["Both came out on the same day.", "Either side is right."],
+    null: [`Both are from ${year}.`, "We don't know the exact dates, so nobody wins or loses."],
+  }[settledBy];
+  const side = later.length ? "before" : "after";
+  const verdict = game.result === "wrong" ? `This song came out ${side === "before" ? "first" : "later"}, so it belonged ${side} the other ${year} card.` : reason;
+  const chip = (card, label) => `<div class="${label ? "" : "new"}"><b>${Rules.monthDay(card.date) || "Month unknown"}, ${year}</b><span class="ellipsis">${label || "This song"}${label ? `: ${esc(card.title)}` : ""}</span></div>`;
+  return `<div id="same-year" style="${box(28, 476, 795, 158)}"><p><b>${earlier.length + later.length > 1 ? head.replace("Both", "All three") : head}</b> ${verdict}</p>
+    <div class="order">${[...earlier.map((card) => chip(card, owner)), chip(game.revealed, ""), ...later.map((card) => chip(card, owner))].join(`<i>${settledBy ? "then" : "or"}</i>`)}</div></div>`;
+}
+
 function revealScreen() {
   const { title, artist, date } = game.revealed;
   const long = title.length + artist.length > 60;
+  const tie = Boolean(game.sameYear);
   stage("reveal", `
     <h1 style="${box(28, 30, 380, 84)}font-size:30px;display:flex;align-items:center">${esc(RESULTS[game.result](active().name))}</h1>
-    <div style="${box(28, 128, 380, 474)}overflow:hidden">
+    <div style="${box(28, tie ? 112 : 128, 380, tie ? 356 : 474)}overflow:hidden">
       <div class="u" style="font-size:104px;letter-spacing:-7px;line-height:.95">${Rules.yearOf(date)}</div>
-      <div style="font-size:28px;font-weight:800;margin-top:10px;min-height:36px">${Rules.monthDay(date)}</div>
-      <div class="u" id="title" style="font-size:${long ? 24 : 32}px;margin-top:18px;line-height:1.14;overflow-wrap:anywhere">${esc(title)}</div>
+      <div style="font-size:28px;font-weight:800;margin-top:${tie ? 4 : 10}px;min-height:36px">${Rules.monthDay(date)}</div>
+      <div class="u" id="title" style="font-size:${long ? 24 : 32}px;margin-top:${tie ? 8 : 18}px;line-height:1.14;overflow-wrap:anywhere">${esc(title)}</div>
       <div id="artist" style="font-size:${long ? 21 : 27}px;margin-top:10px">${esc(artist)}</div></div>
-    ${race(424, 24, 410)}
-    <div style="${box(424, 444, 410, 160)}text-align:center"><div class="u" style="font-size:25px">First to ${game.target} wins</div><div style="font-size:20px;margin-top:8px">${leaderText()}</div>
+    ${tie ? race(484, 20, 290) : race(424, 24, 410)}
+    ${tie ? sameYearBox() : ""}
+    <div style="${tie ? box(424, 318, 410, 150) : box(424, 444, 410, 160)}text-align:center"><div class="u" style="font-size:25px">First to ${game.target} wins</div><div style="font-size:20px;margin-top:8px">${leaderText()}</div>
       <button id="table" style="height:54px;margin-top:14px;font-size:18px;padding:0 24px">See the table</button></div>
-    <button class="ink big" id="next" style="${box(28, 626, 795, 148)}font-size:32px">${nextButton()} &rarr;</button>`);
+    <button class="ink big" id="next" style="${tie ? box(28, 650, 795, 124) : box(28, 626, 795, 148)}font-size:32px">${nextButton()} &rarr;</button>`);
   on("next", advance);
   on("table", () => tableScreen(revealScreen));
 }
@@ -405,8 +425,8 @@ function tableScreen(back) {
     <p style="${box(500, 34, 323, 40)}text-align:right;font-size:20px">First to ${game.target} wins</p>
     <div class="rows ${size}" style="${box(28, 88, 795, 600)}">${game.players.map(({ name, cards }, i) => `<div class="${i === game.active ? "active" : ""}">
       <div class="who"><div class="ellipsis">${esc(name)}</div><small>${plural(cards.length, "card")}, ${Math.max(0, game.target - cards.length)} to go</small></div>
-      <div class="cards">${cards.map((card, k) => {
-        const small = Rules.smallDate(cards, k);
+      <div class="cards">${cards.map((card) => {
+        const small = Rules.monthDay(card.date);
         const fresh = back === revealScreen && i === game.active && game.result === "right" && card.id === game.revealed.id;
         return `<span class="${fresh ? "new" : ""}">${Rules.yearOf(card.date)}${small ? `<small>${small}</small>` : ""}</span>`;
       }).join("")}</div></div>`).join("")}</div>
@@ -427,14 +447,17 @@ function winScreen() {
     <button id="new" class="ink big" style="${box(228, 682, 395, 94)}">New game</button>
     <button id="table" style="${box(28, 712, 170, 64)}">See the table</button>`);
   on("table", () => tableScreen(winScreen));
-  on("new", () => {
-    game = null;
-    save();
-    setupScreen();
-  });
+  on("new", endGame);
+}
+
+function endGame() {
+  game = null;
+  save();
+  setupScreen();
 }
 
 function outScreen() {
+  if (game.test) return testOverScreen();
   stage("out", `
     <h1 style="${box(28, 60, 795, 170)}font-size:54px">No new songs left</h1>
     <p style="${box(28, 220, 795, 160)}font-size:24px;line-height:1.4">Every song that fits this game has been heard, and songs never repeat. The game is saved. Load more songs, then carry on from here.</p>
@@ -444,6 +467,18 @@ function outScreen() {
   on("song-pool", () => poolScreen());
   on("carry-on", () => nextSong());
   on("table", () => tableScreen(outScreen));
+}
+
+// A test game ends here, because its few songs don't repeat either.
+function testOverScreen() {
+  stage("out", `
+    <h1 style="${box(28, 34, 795, 60)}font-size:44px;text-align:center">That's every test song</h1>
+    <p style="${box(28, 104, 795, 60)}font-size:21px;text-align:center">Songs don't repeat, so this test game ends here.<br>${leaderText()}.</p>
+    ${race(190, 184, 470)}
+    <button id="new" class="ink big" style="${box(228, 682, 395, 94)}">New game</button>
+    <button id="table" style="${box(28, 712, 170, 64)}">See the table</button>`);
+  on("table", () => tableScreen(outScreen));
+  on("new", endGame);
 }
 
 const SCREENS = { first: firstScreen, dj: djScreen, place: placeScreen, reveal: revealScreen, win: winScreen, out: outScreen };

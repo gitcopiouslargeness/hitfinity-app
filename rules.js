@@ -40,10 +40,24 @@ const Rules = (() => {
     return month ? `${MONTHS[Number(month) - 1]}${day ? ` ${Number(day)}` : ""}` : "";
   }
 
-  // Month and day show only on cards that share a year.
-  function smallDate(cards, i) {
-    const shared = cards.filter((card) => yearOf(card.date) === yearOf(cards[i].date)).length > 1;
-    return shared ? monthDay(cards[i].date) : "";
+  // When a card next to the chosen gap shares the song's year, says what settled it: "month", "day", "same day" or null
+  // when the known dates can't tell. The cards come back in the order they came out, with the song among them.
+  function sameYear(cards, gap, song) {
+    const tied = (card) => card && yearOf(card.date) === yearOf(song.date);
+    const [before, after] = [cards[gap - 1], cards[gap]];
+    const near = [tied(before) && [before, compareDates(before.date, song.date)], tied(after) && [after, compareDates(after.date, song.date)]].filter(Boolean);
+    // A wrong spot because of another year has nothing to do with the month.
+    const otherYearWrong = (before && !tied(before) && compareDates(before.date, song.date) === 1) || (after && !tied(after) && compareDates(song.date, after.date) === 1);
+    if (!near.length || otherYearWrong) return null;
+    const result = judge(cards, gap, song.date);
+    // For a wrong spot, only the card that made it wrong matters.
+    const shown = result === "wrong" ? near.filter(([card, order]) => order === (card === before ? 1 : -1)) : near;
+    const orders = shown.map(([, order]) => order);
+    const sameMonth = shown.some(([card]) => card.date.slice(0, 7) === song.date.slice(0, 7));
+    const settledBy = orders.includes(null) ? null : orders.every((order) => order === 0) ? "same day" : sameMonth ? "day" : "month";
+    const earlier = shown.filter(([card, order]) => order === -1 || (order !== 1 && card === before)).map(([card]) => card);
+    const later = shown.map(([card]) => card).filter((card) => !earlier.includes(card));
+    return { settledBy, earlier, later };
   }
 
   // Each song plays one clip, the easy one.
@@ -81,7 +95,7 @@ const Rules = (() => {
     return { minutes: (usual * SECONDS_PER_SONG) / 60, songs: Math.ceil(((long + players) * SPARE) / 5) * 5 };
   }
 
-  return { makeClip, compareDates, judge, djFor, nextFor, yearOf, monthDay, smallDate, clipOf, canPlay, pick, estimate };
+  return { makeClip, compareDates, judge, djFor, nextFor, yearOf, monthDay, sameYear, clipOf, canPlay, pick, estimate };
 })();
 
 if (typeof module !== "undefined") module.exports = Rules;
