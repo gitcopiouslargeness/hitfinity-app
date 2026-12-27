@@ -111,9 +111,21 @@ const PoolRules = (() => {
 
   // How many unheard songs the filters leave, for warning that a game may run short. The number itself is never
   // shown, because a drop tells what was in the pool. Bans on an artist, song or style are left out for the same reason.
-  function count(songs, settings, heardIds, test) {
+  function fitting(songs, settings, heardIds, test) {
     const leftOut = test ? isBanned : isSwitchedOff;
-    return songs.filter((song) => !heardIds.has(song.id) && !leftOut(song, settings)).length;
+    return songs.filter((song) => !heardIds.has(song.id) && !leftOut(song, settings));
+  }
+  const count = (...args) => fitting(...args).length;
+
+  // How many of these one game could deal, since two songs from one album never share a game, and by how many artists.
+  function dealable(songs) {
+    const albums = new Set();
+    const dealt = songs.filter(({ releases = [] }) => {
+      if (releases.some((album) => albums.has(album))) return false;
+      releases.forEach((album) => albums.add(album));
+      return true;
+    });
+    return { songs: dealt.length, artists: new Set(dealt.map((song) => leadArtist(song.artist))).size };
   }
 
   // ---------- changes, sent to the Mac later ----------
@@ -316,7 +328,7 @@ const PoolRules = (() => {
   }
 
   return {
-    DECADES, GENRES, FAMILIARITY, MOST, DECADE_AMOUNTS, DEFAULTS, genreNamed, leadArtist, matches, isBanned, playable, steer, count,
+    DECADES, GENRES, FAMILIARITY, MOST, DECADE_AMOUNTS, DEFAULTS, genreNamed, leadArtist, matches, isBanned, playable, steer, fitting, count, dealable,
     playlistId, applyChange, recordChange, mergeSettings, readSong, writeSong, readSongsFile, songsIn, understand, readBack,
   };
 })();

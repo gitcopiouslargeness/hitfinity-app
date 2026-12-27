@@ -155,22 +155,17 @@ function startGame(test) {
 const estimates = {};
 const minutesText = (minutes) => (minutes < 100 ? `${Math.max(5, Math.round(minutes / 5) * 5)} min` : `${Math.round(minutes / 30) / 2} hours`);
 
-// Real songs that are loaded and unheard. Filters don't change these numbers, so they can't tell what was taken out.
-function readySongs(explicit) {
-  if (!pool.pack || pool.pack.test) return [];
-  const heard = heardIds();
-  return packSongs().filter((song) => !heard.has(song.id) && Rules.canPlay(song) && (explicit || song.tags?.explicit === false));
-}
-
 const testCount = () => songsFor({ test: true, explicit: setup.explicit }).length;
 
 function setupScreen(problem = "") {
   const needs = estimates[`${setup.players} ${setup.target}`] ??= Rules.estimate(setup.players, setup.target);
-  const songs = readySongs(setup.explicit);
-  const ready = songs.length;
-  const leftOut = readySongs(true).length - ready;
-  const fits = ready ? matching(setup.explicit) : 0;
-  const songsText = !ready ? "Load real songs in Song pool." : ready < needs.songs ? `This game may need ${needs.songs}, so it could stop early.` : fits < needs.songs ? `${sentence(roughly(fits))} match your filters. This game may need ${needs.songs}.` : "Enough for this game.";
+  const loaded = pool.pack && !pool.pack.test ? loadedCount() : 0;
+  const fits = loaded ? matchingSongs(setup.explicit) : [];
+  const leftOut = loaded ? matching(true) - fits.length : 0;
+  const can = PoolRules.dealable(fits);
+  const songsText = !loaded ? "Load real songs in Song pool."
+    : can.songs < needs.songs ? `This game may need ${needs.songs} that fit your filters, so it could stop early.`
+      : can.artists < needs.songs ? "Enough for this game, but an artist may come up twice." : "Songs that fit your filters. Enough for this game.";
   const stepper = (key, text) => `<div class="stepper"><span>${text}</span>
     <button data-step="-1" data-key="${key}" ${setup[key] <= LIMITS[key][0] ? "disabled" : ""} aria-label="Fewer: ${text}">&minus;</button><output class="u">${setup[key]}</output>
     <button data-step="1" data-key="${key}" ${setup[key] >= LIMITS[key][1] ? "disabled" : ""} aria-label="More: ${text}">+</button></div>`;
@@ -180,13 +175,13 @@ function setupScreen(problem = "") {
     <button id="shuffle" style="${box(318, 90, 100, 44)}font-size:18px;padding:0">Shuffle</button>
     <div class="names ${setup.players > 8 ? "many" : ""}" style="${box(28, 140, 390, 226)}">${setup.names.slice(0, setup.players).map((name, i) =>
       `<input data-name="${i}" maxlength="10" autocomplete="off" autocapitalize="words" value="${esc(name)}" placeholder="Player ${i + 1}" aria-label="Player ${i + 1}">`).join("")}</div>
-    <div style="${box(28, 388, 250, 92)}line-height:1.25"><b id="ready" style="font-size:22px">${plural(ready, "song")} ready</b><br><span style="font-size:17px">${songsText}</span></div>
+    <div style="${box(28, 388, 250, 92)}line-height:1.25"><b id="ready" style="font-size:22px">${loaded ? `${sentence(roughly(fits.length))} match` : "No songs ready"}</b><br><span style="font-size:17px">${songsText}</span></div>
     <button id="song-pool" style="${box(290, 392, 128, 62)}font-size:18px">Song pool</button>
-    <button id="explicit" aria-pressed="${setup.explicit}" class="${setup.explicit ? "ink" : ""}" style="${box(28, 490, 390, 58)}font-size:19px">Explicit songs: ${setup.explicit ? "on" : "off"}${leftOut ? `<br><span style="font-size:15px">${leftOut.toLocaleString("en-US")} left out</span>` : ""}</button>
+    <button id="explicit" aria-pressed="${setup.explicit}" class="${setup.explicit ? "ink" : ""}" style="${box(28, 490, 390, 58)}font-size:19px">Explicit songs: ${setup.explicit ? "on" : "off"}${leftOut ? `<br><span style="font-size:15px">${sentence(roughly(leftOut))} left out</span>` : ""}</button>
     <p id="problem" role="alert" style="${box(28, 556, 390, 48)}font-size:17px">${esc(problem)}</p>
     ${game ? `<button id="continue" class="ink big" style="${box(28, 608, 390, 78)}">Continue the game</button>
-      <button id="start" class="big" style="${box(28, 696, 190, 56)}font-size:19px" ${ready ? "" : "disabled"}>New game</button>`
-    : `<button id="start" class="ink big" style="${box(28, 608, 390, 144)}font-size:34px" ${ready ? "" : "disabled"}>Start</button>`}
+      <button id="start" class="big" style="${box(28, 696, 190, 56)}font-size:19px" ${loaded ? "" : "disabled"}>New game</button>`
+    : `<button id="start" class="ink big" style="${box(28, 608, 390, 144)}font-size:34px" ${loaded ? "" : "disabled"}>Start</button>`}
     <div style="${box(450, 98, 373, 150)}">${stepper("players", "Players or teams")}${stepper("target", "Cards to win")}</div>
     <svg style="${box(446, 262, 380, 380)}" viewBox="0 0 380 380" aria-hidden="true"><circle cx="190" cy="190" r="186" fill="#17131a"/><g fill="none" stroke="#3a323f" stroke-width="2"><circle cx="190" cy="190" r="166"/><circle cx="190" cy="190" r="150"/><circle cx="190" cy="190" r="134"/></g><circle cx="190" cy="190" r="118" fill="#e9b44c"/></svg>
     <div style="${box(536, 364, 200, 176)}display:flex;flex-direction:column;justify-content:center;text-align:center;gap:5px"><span>First to ${setup.target} wins</span><b class="u" style="font-size:35px">${minutesText(needs.minutes)}</b><span>about ${needs.songs} songs</span></div>

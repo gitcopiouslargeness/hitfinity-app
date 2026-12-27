@@ -59,13 +59,14 @@ function loadedCount() {
   return packSongs().filter((song) => !heard.has(song.id)).length;
 }
 
-// How many of them a game could deal now. Bans on an artist, song or style aren't taken off a real pool's number, and it is
-// rounded down, so that changing a filter hints at the mix as little as possible.
-function matching(explicit) {
+// Those a game could deal now. Bans on an artist, song or style aren't taken off a real pool, and the number
+// shown is rounded down, so that changing a filter hints at the mix as little as possible.
+function matchingSongs(explicit) {
   const heard = heardIds();
   const songs = packSongs().filter((song) => Rules.canPlay(song) && (explicit || song.tags?.explicit === false));
-  return PoolRules.count(songs, pool.settings, heard, pool.pack?.test ?? false);
+  return PoolRules.fitting(songs, pool.settings, heard, pool.pack?.test ?? false);
 }
+const matching = (explicit) => matchingSongs(explicit).length;
 
 const sentence = (text) => text[0].toUpperCase() + text.slice(1);
 const roughly = (number) => (number >= 10 ? `about ${(Math.floor(number / 10) * 10).toLocaleString("en-US")}` : number ? "fewer than 10" : "none");
