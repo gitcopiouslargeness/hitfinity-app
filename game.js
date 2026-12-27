@@ -257,11 +257,11 @@ function djScreen() {
   stage("dj", `
     ${situation() ? `<p id="situation" class="ink" style="${box(28, 26, 795, 44)}font-size:20px;border-radius:14px;padding:0 16px;display:flex;align-items:center">${situation()}</p>`
       : `<p style="${box(28, 34, 795, 34)}font-size:24px">${guesser}'s turn. ${standing(active())}.</p>`}
-    <h1 style="${box(28, 84, 795, 170)}font-size:${name.length > 8 ? 52 : 64}px;line-height:1.08">Turn the phone<br>to ${name}</h1>
-    ${game.message ? `<p role="alert" style="${box(28, 240, 795, 62)}font-size:20px;background:var(--paper);border-radius:16px;padding:6px 16px;display:grid;align-items:center">${esc(game.message)}</p>` : ""}
-    <svg style="${box(28, 312, 220, 150)}" viewBox="0 0 220 150" fill="none" stroke="#17131a" stroke-width="15" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 112C44 38 150 18 192 92M196 44l-4 50-48-14"/></svg>
-    <p style="${box(272, 330, 540, 110)}font-size:23px;line-height:1.35">${guesser}, keep holding it, but face the screen toward ${name}. No peeking.</p>
-    <button id="play" class="ink big" style="${box(28, 484, 795, 218)}font-size:42px">I'm ${name}. Play it<small style="font-size:21px;margin-top:12px">Only ${name} should tap this. It shows the answer.</small></button>
+    <div id="dont-look" style="${box(28, 82, 795, 304)}"><h1 style="font-size:86px;line-height:1.2">DON'T LOOK,</h1>
+      <div class="u" style="font-size:${active().name.length > 8 ? 50 : 62}px">${guesser}!</div>
+      <div class="u" style="font-size:${dj().name.length > 8 ? 25 : 32}px;margin-top:22px">Turn the phone around to ${name}</div></div>
+    ${game.message ? `<p role="alert" style="${box(28, 398, 795, 52)}font-size:20px;background:var(--paper);border-radius:16px;padding:4px 16px;display:grid;align-items:center">${esc(game.message)}</p>` : ""}
+    <button id="play" class="ink big" style="${game.message ? box(28, 462, 795, 244) : box(28, 402, 795, 304)}font-size:${dj().name.length > 8 ? 42 : 58}px">I'm ${name}. <br>Play it<small style="font-size:21px;margin-top:14px">Only ${name} should tap this. It shows the answer.</small></button>
     <button id="table" style="${box(28, 718, 190, 60)}">See the table</button>
     ${game.message ? `<button id="swap" style="${box(583, 718, 240, 60)}">Use a different song</button>` : ""}`);
   on("play", () => {
@@ -272,7 +272,8 @@ function djScreen() {
     save();
     playClip(song.audio.video_id, Rules.clipOf(song), (clip) => {
       if (clip.completed) {
-        chime();
+        playSound("chime");
+        keepSpeakerAwake(); // Until the answer.
         return go("place");
       }
       game.message = clip.error ? `That didn't play: ${clip.error}. Try again, or use a different song.` : "The clip was cut short. Play it again.";
@@ -407,6 +408,7 @@ function reveal() {
   game.turns.push(turnOf(song, game.active, game.result, new Date().toISOString()));
   game.sameYear = Rules.sameYear(active().cards, game.gap, card);
   if (game.result === "right") active().cards.splice(game.gap, 0, card);
+  playSound(game.result);
   go("reveal");
 }
 
@@ -470,6 +472,8 @@ function advance() {
     Object.assign(game, next);
     if (next.winner !== undefined) {
       keepResult();
+      playSound("win");
+      letSpeakerSleep();
       return go("win");
     }
   }

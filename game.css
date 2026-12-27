@@ -25,6 +25,9 @@ button:disabled { opacity: .42; cursor: default; }
 .big small { display: block; font: 700 17px/1.2 "DM Sans", sans-serif; margin-top: 6px; }
 #test-mark { left: 50%; top: 2px; transform: translateX(-50%); background: var(--ink); color: #fff; border-radius: 0 0 12px 12px; padding: 1px 14px; font-size: 15px; white-space: nowrap; }
 
+/* The first thing the next guesser sees, so it has to work at a glance. */
+#dont-look { background: #b23a2a; color: #fff; border-radius: 28px; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; }
+
 /* setup */
 .names { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 50px; gap: 8px; }
 .names input { width: 100%; background: var(--paper); border: 3px solid var(--ink); border-radius: 16px; padding: 7px 13px; font-size: 20px; }

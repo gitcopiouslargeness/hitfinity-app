@@ -5,7 +5,6 @@
 const STOP_EARLY_MS = 300; // The stop command goes out this long before the clip's end, so the sound ends inside it.
 const TICK_MS = 50;
 const SECOND_TAP_HINT_MS = 3000;
-let audio = null;
 
 function loadYouTube() {
   if (window.YT?.Player) return Promise.resolve();
@@ -23,8 +22,8 @@ function loadYouTube() {
 
 // Shows the player, plays one clip, stops it, removes the player, then calls onEnd.
 async function playClip(videoId, { start, end }, onEnd) {
-  audio ??= new AudioContext();
-  audio.resume();
+  wakeAudio();
+  letSpeakerSleep(); // The music keeps it awake now.
 
   const stopAfterMs = (end - start) * 1000 - STOP_EARLY_MS;
   const clip = { started: false, playedMs: 0, error: null, completed: false };
@@ -127,20 +126,4 @@ async function playClip(videoId, { start, end }, onEnd) {
     if (inClip) clip.playedMs += elapsed;
     if (clip.playedMs >= stopAfterMs || position >= end) finish("time");
   }, TICK_MS);
-}
-
-function chime() {
-  if (!audio) return;
-  [[784, 0], [1175, 0.18]].forEach(([frequency, delay]) => {
-    const at = audio.currentTime + delay;
-    const tone = audio.createOscillator();
-    const volume = audio.createGain();
-    tone.frequency.value = frequency;
-    volume.gain.setValueAtTime(0.0001, at);
-    volume.gain.exponentialRampToValueAtTime(0.4, at + 0.02);
-    volume.gain.exponentialRampToValueAtTime(0.0001, at + 0.9);
-    tone.connect(volume).connect(audio.destination);
-    tone.start(at);
-    tone.stop(at + 1);
-  });
 }
