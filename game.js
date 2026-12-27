@@ -2,9 +2,10 @@
 
 // The pilot game: set up, turn the phone to the DJ, play one clip, place the song, reveal, pass the phone.
 
-const LIMITS = { players: [2, 8], target: [3, 20] };
-const COLORS = ["#dd8660", "#e9b44c", "#8fc4bd", "#fff3dc", "#aebc6c", "#c690b4", "#86a5d6", "#c9503f"];
-const setup = { names: ["", "", "", "", "", "", "", ""], players: 4, target: 10, ...load("setup"), explicit: false }; // Explicit starts off each time.
+const LIMITS = { players: [2, 10], target: [3, 20] };
+const COLORS = ["#dd8660", "#e9b44c", "#8fc4bd", "#fff3dc", "#aebc6c", "#c690b4", "#86a5d6", "#c9503f", "#4f9a63", "#7f6bd1"];
+const setup = { names: [], players: 4, target: 10, ...load("setup"), explicit: false }; // Explicit starts off each time.
+setup.names = Array.from({ length: LIMITS.players[1] }, (_, i) => setup.names[i] ?? ""); // Setups saved before the limit was 10 hold 8 names.
 let game = load("game"); // The song being guessed stays encoded in here until it is revealed.
 
 
@@ -91,7 +92,7 @@ function draw(cards) {
   // An artist comes up again only when there is nobody else left.
   const newArtists = unused.filter((s) => !game.artists.includes(artistKey(s)));
   const lastHeard = game.test ? {} : load("artists") ?? {};
-  const song = Rules.pick(newArtists.length ? newArtists : unused, cards, (s) => lastHeard[artistKey(s)] ?? "");
+  const song = Rules.pick(newArtists.length ? newArtists : unused, cards, (s) => lastHeard[artistKey(s)] ?? "", Math.random, PoolRules.steer(pool.settings));
   if (song) {
     game.used.push(song.id);
     game.artists.push(artistKey(song));
@@ -174,8 +175,9 @@ function setupScreen(problem = "") {
     <button data-step="1" data-key="${key}" ${setup[key] >= LIMITS[key][1] ? "disabled" : ""} aria-label="More: ${text}">+</button></div>`;
   stage("setup", `
     <h1 style="${box(28, 24, 560, 60)}font-size:52px">Hitfinity</h1>
-    <h2 style="${box(28, 106, 390, 26)}font-size:20px;margin:0">Who's playing, in turn order</h2>
-    <div class="names" style="${box(28, 140, 390, 226)}">${setup.names.slice(0, setup.players).map((name, i) =>
+    <h2 style="${box(28, 100, 286, 26)}font-size:20px;margin:0">Who's playing, in turn order</h2>
+    <button id="shuffle" style="${box(318, 90, 100, 44)}font-size:18px;padding:0">Shuffle</button>
+    <div class="names ${setup.players > 8 ? "many" : ""}" style="${box(28, 140, 390, 226)}">${setup.names.slice(0, setup.players).map((name, i) =>
       `<input data-name="${i}" maxlength="10" autocomplete="off" autocapitalize="words" value="${esc(name)}" placeholder="Player ${i + 1}" aria-label="Player ${i + 1}">`).join("")}</div>
     <div style="${box(28, 388, 250, 92)}line-height:1.25"><b id="ready" style="font-size:22px">${plural(ready, "song")} ready</b><br><span style="font-size:17px">${songsText}</span></div>
     <button id="song-pool" style="${box(290, 392, 128, 62)}font-size:18px">Song pool</button>
@@ -200,6 +202,13 @@ function setupScreen(problem = "") {
     keep();
     setupScreen();
     main.querySelector(`[data-key="${key}"][data-step="${step}"]`).focus();
+  });
+  on("shuffle", () => {
+    const names = setup.names.slice(0, setup.players).map((name) => ({ name, at: Math.random() })).sort((a, b) => a.at - b.at).map(({ name }) => name);
+    setup.names.splice(0, names.length, ...names);
+    keep();
+    setupScreen(`Shuffled. ${names[0].trim() || "Player 1"} goes first.`); // The order can come out the same, so it says it did something.
+    document.getElementById("shuffle").focus();
   });
   on("explicit", () => { setup.explicit = !setup.explicit; setupScreen(); });
   on("song-pool", () => poolHomeScreen());
@@ -235,7 +244,7 @@ function firstScreen() {
   stage("table", `
     <h1 style="${box(28, 28, 795, 50)}font-size:38px">Everyone starts with one card</h1>
     <p style="${box(28, 80, 795, 28)}font-size:20px">Copy yours onto a real card, with the month. It counts toward the ${game.target} you need.</p>
-    <div class="rows" style="${box(28, 118, 795, 540)}">${game.players.map(({ name, cards: [card] }) =>
+    <div class="rows ${count() > 8 ? "many" : ""}" style="${box(28, 118, 795, 540)}">${game.players.map(({ name, cards: [card] }) =>
       `<div><div class="who ellipsis">${esc(name)}</div><div class="first"><b>${Rules.yearOf(card.date)}<small>${Rules.monthDay(card.date)}</small></b><span>${esc(card.title)}, ${esc(card.artist)}</span></div></div>`).join("")}</div>
     <button id="next" class="ink big" style="${box(28, 676, 795, 98)}font-size:30px">Pass the phone to ${esc(active().name)}</button>`);
   on("next", () => { holdStill(); nextSong(); });
@@ -307,8 +316,9 @@ function gapLabel(cards, gap) {
 function queue() {
   const { contenders, active: now } = game;
   const order = [...contenders.filter((i) => i > now), ...contenders.filter((i) => i < now)].map((i) => game.players[i]);
-  return `<button id="queue" class="queue" aria-label="See the table"><span>Next</span>${order.map((player, i) =>
-    `<span class="ellipsis ${i ? "" : "next"}">${esc(player.name)} ${player.cards.length}</span>`).join("")}</button>`;
+  const more = order.length > 8 ? order.length - 7 : 0; // A longer list would run under the record.
+  return `<button id="queue" class="queue" aria-label="See the table"><span>Next</span>${order.slice(0, more ? 7 : 8).map((player, i) =>
+    `<span class="ellipsis ${i ? "" : "next"}">${esc(player.name)} ${player.cards.length}</span>`).join("")}${more ? `<span>+${more} more</span>` : ""}</button>`;
 }
 
 function placeScreen() {
@@ -422,7 +432,7 @@ const RESULTS = {
 function race(x, y, size) {
   const lanes = game.players.map((player, i) => ({ name: esc(player.name.slice(0, 8)), cards: player.cards.length, color: COLORS[i] })).sort((a, b) => b.cards - a.cards);
   const few = lanes.length <= 6;
-  const [gap, thick] = few ? [32, 26] : [24, 19];
+  const [gap, thick, font] = few ? [32, 26, 19] : lanes.length <= 8 ? [24, 19, 17] : [20, 16, 15];
   return `<svg style="${box(x, y, size, size)}" viewBox="0 0 564 564" role="img" aria-label="First to ${game.target} wins: ${lanes.map((l) => `${l.name} ${l.cards}`).join(", ")}"><circle cx="282" cy="282" r="280" fill="#17131a"/>
     ${lanes.map(({ cards, color }, i) => {
       const r = 257 - i * gap;
@@ -434,7 +444,7 @@ function race(x, y, size) {
     <rect x="277" y="4" width="10" height="${lanes.length * gap + 6}" fill="#fff"/>
     ${lanes.map(({ name, cards, color }, i) => {
       const won = cards >= game.target;
-      return `<text x="270" y="${31 + i * gap}" text-anchor="end" fill="${won ? "#17131a" : color}" stroke="${won ? "none" : "#17131a"}" stroke-width="6" paint-order="stroke" style="font:800 ${few ? 19 : 17}px DM Sans,sans-serif">${name} ${cards}</text>`;
+      return `<text x="270" y="${31 + i * gap}" text-anchor="end" fill="${won ? "#17131a" : color}" stroke="${won ? "none" : "#17131a"}" stroke-width="6" paint-order="stroke" style="font:800 ${font}px DM Sans,sans-serif">${name} ${cards}</text>`;
     }).join("")}
     <circle cx="282" cy="282" r="${few ? 58 : 52}" fill="${lanes[0].color}"/><circle cx="282" cy="282" r="8" fill="#17131a"/></svg>`;
 }
@@ -523,7 +533,7 @@ function revealScreen() {
 
 function tableScreen(back) {
   const longest = Math.max(...game.players.map((player) => player.cards.length));
-  const size = count() > 5 && longest > 10 ? "compact" : count() <= 4 && longest <= 16 ? "roomy" : "";
+  const size = count() > 8 && longest > 11 ? "compact many" : count() > 5 && longest > 10 ? "compact" : count() <= 4 && longest <= 16 ? "roomy" : "";
   stage("table", `
     <h1 style="${box(28, 28, 500, 50)}font-size:38px">The table</h1>
     <p style="${box(500, 34, 323, 40)}text-align:right;font-size:20px">First to ${game.target} wins</p>
@@ -589,6 +599,8 @@ const SCREENS = { first: firstScreen, dj: djScreen, place: placeScreen, reveal: 
 
 // The player is never a saved screen, so a clip that was cut off reopens on the screen that asks for the DJ.
 function resume() {
+  // A song dealt before a filter changed, and not played yet, makes way for one that fits.
+  if (game?.screen === "dj" && !game.test && !heardIds().has(currentSong().id) && PoolRules.isBanned(currentSong(), pool.settings)) return nextSong();
   if (game && SCREENS[game.screen]) SCREENS[game.screen]();
   else setupScreen();
 }

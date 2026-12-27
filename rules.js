@@ -69,12 +69,15 @@ const Rules = (() => {
 
   // Picks the next song. One whose date can't be ordered against this player's cards comes up only when nothing else is left.
   // Among the rest, artists nobody has heard come first, then those heard longest ago. lastHeard gives a time, or "" for never.
-  function pick(songs, cards, lastHeard = () => "", random = Math.random) {
+  // steer.narrow picks which of the songs to choose among first, and steer.weigh says how likely each one is.
+  function pick(songs, cards, lastHeard = () => "", random = Math.random, steer = { narrow: (list) => list, weigh: (list) => list.map(() => 1) }) {
     const clear = songs.filter((song) => cards.every((card) => compareDates(card.date, song.release_date) !== null));
-    const known = clear.length ? clear : songs;
+    const known = steer.narrow(clear.length ? clear : songs, random);
     const times = known.map(lastHeard).sort();
     const from = known.filter((song) => lastHeard(song) <= times[Math.floor(times.length / 4)] && (times[0] !== "" || lastHeard(song) === ""));
-    return from[Math.floor(random() * from.length)] ?? null;
+    const weights = steer.weigh(from);
+    let left = random() * weights.reduce((a, b) => a + b, 0);
+    return from.find((_, i) => (left -= weights[i]) < 0) ?? from.at(-1) ?? null;
   }
 
   // Whose turn it is next, or who won. Like baseball, a round is finished after someone reaches the target, so everyone

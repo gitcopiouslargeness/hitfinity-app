@@ -77,13 +77,37 @@ const PoolRules = (() => {
     return parts.length > 1 && parts.some((part) => matchesOne(part, song, true));
   }
 
-  const isSwitchedOff = (song, settings) => !settings.decades[decadeOf(song)]
-    || settings.familiarity[song.tags?.familiarity] === 0
+  // A song without a clear familiarity counts as the kind wanted least, so it stays out when any kind is switched off.
+  const familiarityAmount = (song, settings) => settings.familiarity[song.tags?.familiarity] ?? Math.min(...Object.values(settings.familiarity));
+  const isSwitchedOff = (song, settings) => !settings.decades[decadeOf(song)] || familiarityAmount(song, settings) === 0
     || (song.tags?.genres ?? []).some((genre) => settings.genres[genre] === 0);
   const isBanned = (song, settings) => isSwitchedOff(song, settings) || settings.never_include.some((entry) => matches(entry, song));
 
   // Songs a game may use right now.
   const playable = (songs, settings, heardIds) => songs.filter((song) => !heardIds.has(song.id) && !isBanned(song, settings));
+
+  // Makes a game follow the amounts, whatever the loaded songs hold most of. Each step up comes up three times as often.
+  // The decade is drawn first. Inside it, familiarity gets its share, and "More" genres and "Always include" count extra.
+  const SHARES = [0, 1, 3, 9]; // None, a few, some, lots.
+  const EXTRA = 5;
+  function steer(settings) {
+    const often = (song) => SHARES[familiarityAmount(song, settings)];
+    return {
+      narrow(songs, random) {
+        const decades = [...new Set(songs.map(decadeOf))];
+        let left = random() * decades.reduce((sum, d) => sum + SHARES[settings.decades[d]], 0);
+        const decade = decades.find((d) => (left -= SHARES[settings.decades[d]]) < 0) ?? decades.at(-1);
+        return songs.filter((song) => decadeOf(song) === decade);
+      },
+      weigh(songs) {
+        const kinds = {};
+        for (const song of songs) kinds[song.tags?.familiarity] = (kinds[song.tags?.familiarity] ?? 0) + 1;
+        return songs.map((song) => (often(song) / kinds[song.tags?.familiarity])
+          * ((song.tags?.genres ?? []).some((genre) => settings.genres[genre] === 2) ? EXTRA : 1)
+          * (settings.always_include.some((entry) => matches(entry, song)) ? EXTRA : 1));
+      },
+    };
+  }
 
   // How many unheard songs the filters leave, for warning that a game may run short. The number itself is never
   // shown, because a drop tells what was in the pool. Bans on an artist, song or style are left out for the same reason.
@@ -267,7 +291,7 @@ const PoolRules = (() => {
         const word = found[group].get(name);
         if (word) {
           set(group, name, { no: 0, few: 1, some: 2, less: Math.min(now, Math.max(1, now - 1)), more: Math.min(3, now + 1) }[word] ?? 3);
-        } else if (rest !== null) set(group, name, rest);
+        } else if (rest !== null) set(group, name, now === 0 ? 0 : rest); // What was switched off stays off.
       }
     }
     for (const [genre, word] of found.genres) {
@@ -289,7 +313,7 @@ const PoolRules = (() => {
   }
 
   return {
-    DECADES, GENRES, FAMILIARITY, MOST, DECADE_AMOUNTS, DEFAULTS, genreNamed, leadArtist, matches, isBanned, playable, count,
+    DECADES, GENRES, FAMILIARITY, MOST, DECADE_AMOUNTS, DEFAULTS, genreNamed, leadArtist, matches, isBanned, playable, steer, count,
     playlistId, applyChange, recordChange, mergeSettings, readSong, writeSong, readSongsFile, songsIn, understand, readBack,
   };
 })();
