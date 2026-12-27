@@ -19,7 +19,9 @@ const pool = {
   changes: load("poolChanges") ?? [], // Choices the Mac hasn't confirmed yet.
   sentThrough: load("poolSentThrough") ?? 0,
   pack: load("poolPack"), // Songs from the Mac, still encoded.
+  testPack: load("testPack"), // Kept beside the real songs, so the game can always be tried out.
 };
+if (pool.pack?.test && !pool.testPack) keepTestPack(pool.pack);
 let poolSongs = null; // Decoded once, in memory only.
 const dialog = document.createElement("dialog");
 dialog.id = "pool-dialog";
@@ -27,12 +29,16 @@ document.body.append(dialog);
 
 const heardIds = () => new Set((load("heard") ?? []).map((song) => song.id));
 const unsent = () => pool.changes.filter((change) => change.at > pool.sentThrough).length;
-const plural = (n, word) => `${n.toLocaleString("en-US")} ${word}${n === 1 ? "" : "s"}`;
 
 function savePool() {
   localStorage.setItem("poolSettings", JSON.stringify(pool.settings));
   localStorage.setItem("poolChanges", JSON.stringify(pool.changes));
   localStorage.setItem("poolSentThrough", JSON.stringify(pool.sentThrough));
+}
+
+function keepTestPack(pack) {
+  localStorage.setItem("testPack", JSON.stringify(pack));
+  pool.testPack = pack;
 }
 
 function changePool(...changes) {
@@ -47,14 +53,6 @@ function poolCounts() {
   poolSongs ??= pool.pack ? PoolRules.songsIn(pool.pack) : [];
   return PoolRules.count(poolSongs, pool.settings, heardIds(), pool.pack?.test ?? false);
 }
-
-const box = (x, y, w, h) => `left:${x}px;top:${y}px;width:${w}px;height:${h}px;`;
-
-function fitPool() {
-  const scale = Math.min(innerWidth / 851, innerHeight / 800, 1.3);
-  document.documentElement.style.setProperty("--pool-scale", scale);
-}
-window.addEventListener("resize", fitPool);
 
 // ---------- the screen ----------
 
@@ -107,7 +105,6 @@ function poolScreen() {
     <button id="pool-save" class="ink big" style="${box(28, 686, 540, 88)}">Save and set up a game</button>
     <button id="pool-swap" class="big" style="${box(580, 686, 243, 88)}font-size:21px">Swap with Mac<small>${waiting ? `${plural(waiting, "change")} to send` : "nothing to send"}</small></button>
   </div>`);
-  fitPool();
   if (focused) main.querySelector(`[data-key="${CSS.escape(focused)}"]`)?.focus();
 
   onAll("[data-decade]", ({ dataset: { decade, step } }) => {
@@ -278,6 +275,8 @@ function loadSongs(text) {
     return "That file is older than the songs already here, so nothing changed.";
   }
   try {
+    if (pack.test) keepTestPack(pack);
+    if (pack.test && pool.pack && !pool.pack.test) return "Test songs loaded. The real songs are still here.";
     localStorage.setItem("poolPack", JSON.stringify(pack));
   } catch {
     return "The phone is out of space for songs, so nothing changed.";

@@ -1,0 +1,459 @@
+"use strict";
+
+// The pilot game: set up, turn the phone to the DJ, play one clip, place the song, reveal, pass the phone.
+
+const LIMITS = { players: [2, 8], target: [3, 20] };
+const COLORS = ["#dd8660", "#e9b44c", "#8fc4bd", "#fff3dc", "#aebc6c", "#c690b4", "#86a5d6", "#c9503f"];
+const setup = { names: ["", "", "", "", "", "", "", ""], players: 4, target: 10, ...load("setup"), explicit: false }; // Explicit starts off each time.
+let game = load("game"); // The song being guessed stays encoded in here until it is revealed.
+
+function save() {
+  if (game) localStorage.setItem("game", JSON.stringify(game));
+  else localStorage.removeItem("game");
+}
+
+function go(screenName) {
+  game.screen = screenName;
+  save();
+  SCREENS[screenName]();
+}
+
+const count = () => game.players.length;
+const active = () => game.players[game.active];
+const dj = () => game.players[Rules.djFor(game.active, count())];
+const nextPlayer = () => game.players[Rules.nextFor(game.active, count())];
+const toGo = (player) => Math.max(0, game.target - player.cards.length);
+const winner = () => game.players.find((player) => player.cards.length >= game.target);
+const standing = (player) => `${plural(player.cards.length, "card")}, ${toGo(player)} to go`;
+const currentSong = () => PoolRules.readSong(game.song);
+
+// Every game screen is drawn on the 851 x 800 stage.
+function stage(name, html) {
+  show(name, `<div id="stage">${html}${game?.test && name !== "setup" ? '<div id="test-mark">Test game, test songs only</div>' : ""}</div>`);
+}
+
+// ---------- dealing ----------
+
+const cardOf = (song) => ({ id: song.id, date: song.release_date, title: song.title, artist: song.artist });
+
+// Songs that a game may use now. Bans and new songs count at once, even in the middle of a game.
+function songsFor({ test, explicit }) {
+  const pack = test ? pool.testPack : pool.pack?.test ? null : pool.pack;
+  if (!pack) return [];
+  return PoolRules.playable(PoolRules.songsIn(pack), pool.settings, test ? new Set() : heardIds())
+    .filter((song) => Rules.canPlay(song) && (explicit || song.tags?.explicit === false));
+}
+
+function draw(cards) {
+  const songs = songsFor(game);
+  const unused = songs.filter((song) => !game.used.includes(song.id));
+  // There are only a few test songs, so in a test game they come around again.
+  const again = game.test ? songs.filter((song) => !cards.some((card) => card.id === song.id)) : [];
+  const song = Rules.pick(unused.length ? unused : again, cards);
+  if (song) game.used.push(song.id);
+  return song;
+}
+
+// A song heard in a real game never comes back on this phone. The list also goes to the Mac.
+function markHeard(song) {
+  if (game.test || heardIds().has(song.id)) return;
+  localStorage.setItem("heard", JSON.stringify([...(load("heard") ?? []), { id: song.id, at: new Date().toISOString() }]));
+}
+
+function flagClip() {
+  if (game.test) return;
+  localStorage.setItem("flags", JSON.stringify([...(load("flags") ?? []), { id: currentSong().id, reason: "clip", at: new Date().toISOString() }]));
+}
+
+function nextSong(message = "") {
+  const song = draw(active().cards);
+  Object.assign(game, { song: song && PoolRules.writeSong(song), gap: null, result: null, message });
+  go(song ? "dj" : "out");
+}
+
+function startGame(test) {
+  const names = setup.names.slice(0, setup.players).map((name, i) => name.trim() || `Player ${i + 1}`);
+  const rules = { test, explicit: setup.explicit };
+  if (songsFor(rules).length <= names.length) return false;
+  game = { ...rules, target: setup.target, players: names.map((name) => ({ name, cards: [] })), active: 0, used: [], song: null, gap: null, result: null, message: "" };
+  for (const player of game.players) {
+    const song = draw([]);
+    markHeard(song);
+    player.cards.push(cardOf(song));
+  }
+  holdStill();
+  go("first");
+  return true;
+}
+
+// ---------- setup ----------
+
+const estimates = {};
+const minutesText = (minutes) => (minutes < 100 ? `${Math.max(5, Math.round(minutes / 5) * 5)} min` : `${Math.round(minutes / 30) / 2} hours`);
+
+// Leaves out only what the pool's buttons switch off. A named ban must not change a number that Steve sees.
+function readyCount() {
+  if (!pool.pack || pool.pack.test) return 0;
+  const songs = PoolRules.songsIn(pool.pack).filter((song) => Rules.canPlay(song) && (setup.explicit || song.tags?.explicit === false));
+  return PoolRules.count(songs, pool.settings, heardIds(), false).ready;
+}
+
+function setupScreen(problem = "") {
+  const needs = estimates[`${setup.players} ${setup.target}`] ??= Rules.estimate(setup.players, setup.target);
+  const ready = readyCount();
+  const songsText = !ready ? "Load real songs in Song pool." : ready < needs.songs ? `This game may need ${needs.songs}, so it could stop early.` : "Enough for this game.";
+  const stepper = (key, text) => `<div class="stepper"><span>${text}</span>
+    <button data-step="-1" data-key="${key}" ${setup[key] <= LIMITS[key][0] ? "disabled" : ""} aria-label="Fewer: ${text}">&minus;</button><output class="u">${setup[key]}</output>
+    <button data-step="1" data-key="${key}" ${setup[key] >= LIMITS[key][1] ? "disabled" : ""} aria-label="More: ${text}">+</button></div>`;
+  stage("setup", `
+    <h1 style="${box(28, 24, 560, 60)}font-size:52px">Hitfinity</h1>
+    <h2 style="${box(28, 106, 390, 26)}font-size:20px;margin:0">Who's playing, in turn order</h2>
+    <div class="names" style="${box(28, 140, 390, 226)}">${setup.names.slice(0, setup.players).map((name, i) =>
+      `<input data-name="${i}" maxlength="10" autocomplete="off" autocapitalize="words" value="${esc(name)}" placeholder="Player ${i + 1}" aria-label="Player ${i + 1}">`).join("")}</div>
+    <div style="${box(28, 388, 250, 92)}line-height:1.25"><b id="ready" style="font-size:22px">${plural(ready, "song")} ready</b><br><span style="font-size:17px">${songsText}</span></div>
+    <button id="song-pool" style="${box(290, 392, 128, 62)}font-size:18px">Song pool</button>
+    <button id="explicit" aria-pressed="${setup.explicit}" class="${setup.explicit ? "ink" : ""}" style="${box(28, 490, 390, 58)}font-size:19px">Explicit songs: ${setup.explicit ? "on" : "off"}</button>
+    <p id="problem" role="alert" style="${box(28, 556, 390, 48)}font-size:17px">${esc(problem)}</p>
+    ${game ? `<button id="continue" class="ink big" style="${box(28, 608, 390, 78)}">Continue the game</button>
+      <button id="start" class="big" style="${box(28, 696, 190, 56)}font-size:19px" ${ready ? "" : "disabled"}>New game</button>`
+    : `<button id="start" class="ink big" style="${box(28, 608, 390, 144)}font-size:34px" ${ready ? "" : "disabled"}>Start</button>`}
+    <div style="${box(450, 98, 373, 150)}">${stepper("players", "Players or teams")}${stepper("target", "Cards to win")}</div>
+    <svg style="${box(446, 262, 380, 380)}" viewBox="0 0 380 380" aria-hidden="true"><circle cx="190" cy="190" r="186" fill="#17131a"/><g fill="none" stroke="#3a323f" stroke-width="2"><circle cx="190" cy="190" r="166"/><circle cx="190" cy="190" r="150"/><circle cx="190" cy="190" r="134"/></g><circle cx="190" cy="190" r="118" fill="#e9b44c"/></svg>
+    <div style="${box(536, 364, 200, 176)}display:flex;flex-direction:column;justify-content:center;text-align:center;gap:5px"><span>First to ${setup.target} wins</span><b class="u" style="font-size:35px">${minutesText(needs.minutes)}</b><span>about ${needs.songs} songs</span></div>
+    ${pool.testPack ? `<button id="start-test" style="${box(500, 676, 272, 76)}box-shadow:inset 0 0 0 3px var(--ink);background:none">Try it with test songs<br><span style="font-size:15px">Not a real game</span></button>` : ""}
+    <div class="links" style="${box(28, 766, 795, 24)}"><a href="https://www.youtube.com/t/terms">YouTube Terms of Service</a><a href="https://policies.google.com/privacy">Google Privacy Policy</a></div>`);
+
+  const keep = () => localStorage.setItem("setup", JSON.stringify({ names: setup.names, players: setup.players, target: setup.target }));
+  main.querySelectorAll("[data-name]").forEach((input) => input.addEventListener("input", () => {
+    setup.names[input.dataset.name] = input.value;
+    keep();
+  }));
+  onAll("[data-step]", ({ dataset: { key, step } }) => {
+    setup[key] += Number(step);
+    keep();
+    setupScreen();
+    main.querySelector(`[data-key="${key}"][data-step="${step}"]`).focus();
+  });
+  on("explicit", () => { setup.explicit = !setup.explicit; setupScreen(); });
+  on("song-pool", () => poolScreen());
+  on("start", () => askThenStart(false));
+  if (pool.testPack) on("start-test", () => askThenStart(true));
+  if (game) on("continue", () => { holdStill(); resume(); });
+}
+
+function askThenStart(test) {
+  const start = () => {
+    if (dialog.open) dialog.close();
+    if (!startGame(test)) setupScreen("There aren't enough songs for this many players. Load more in Song pool, or turn explicit songs on.");
+  };
+  const checkGame = () => {
+    if (!game || winner()) return start();
+    openDialog(`<h1>End the game you're in?</h1><p>Its cards will be gone. The songs you heard still never come back.</p>
+      <button id="end-yes" class="ink wide">End it and start a new one</button><button id="end-no" class="wide">Keep it</button>`,
+    { "end-yes": start, "end-no": () => dialog.close() });
+  };
+  if (load("agreed")) return checkGame();
+  openDialog(`<h1>Songs play through YouTube</h1>
+    <p>To play, you agree to the <a href="https://www.youtube.com/t/terms">YouTube Terms of Service</a>. YouTube handles your data as the <a href="https://policies.google.com/privacy">Google Privacy Policy</a> says.</p>
+    <p>Hitfinity keeps names, cards and heard songs on this phone. They leave it only when you send a file to your Mac.</p>
+    <button id="agree" class="ink wide">I agree</button><button id="not-now" class="wide">Not now</button>`, {
+    agree: () => { localStorage.setItem("agreed", JSON.stringify(new Date().toISOString())); checkGame(); },
+    "not-now": () => dialog.close(),
+  });
+}
+
+// ---------- first cards ----------
+
+function firstScreen() {
+  stage("table", `
+    <h1 style="${box(28, 28, 795, 50)}font-size:38px">Everyone starts with one card</h1>
+    <p style="${box(28, 80, 795, 28)}font-size:20px">Copy yours onto a real card. It counts toward the ${game.target} you need.</p>
+    <div class="rows" style="${box(28, 118, 795, 540)}">${game.players.map(({ name, cards: [card] }) =>
+      `<div><div class="who ellipsis">${esc(name)}</div><div class="first"><b>${Rules.yearOf(card.date)}</b><span>${esc(card.title)}, ${esc(card.artist)}</span></div></div>`).join("")}</div>
+    <button id="next" class="ink big" style="${box(28, 676, 795, 98)}font-size:30px">Pass the phone to ${esc(active().name)}</button>`);
+  on("next", () => { holdStill(); nextSong(); });
+}
+
+// ---------- the DJ plays ----------
+
+function djScreen() {
+  const name = esc(dj().name);
+  const guesser = esc(active().name);
+  stage("dj", `
+    <p style="${box(28, 34, 795, 34)}font-size:24px">${guesser}'s turn. ${standing(active())}.</p>
+    <h1 style="${box(28, 84, 795, 170)}font-size:64px;line-height:1.08">Turn the phone<br>to ${name}</h1>
+    ${game.message ? `<p role="alert" style="${box(28, 240, 795, 62)}font-size:20px;background:var(--paper);border-radius:16px;padding:6px 16px;display:grid;align-items:center">${esc(game.message)}</p>` : ""}
+    <svg style="${box(28, 312, 220, 150)}" viewBox="0 0 220 150" fill="none" stroke="#17131a" stroke-width="15" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 112C44 38 150 18 192 92M196 44l-4 50-48-14"/></svg>
+    <p style="${box(272, 330, 540, 110)}font-size:23px;line-height:1.35">${guesser}, keep holding it, but face the screen toward ${name}. No peeking.</p>
+    <button id="play" class="ink big" style="${box(28, 484, 795, 218)}font-size:42px">I'm ${name}. Play it<small style="font-size:21px;margin-top:12px">Only ${name} should tap this. It shows the answer.</small></button>
+    <button id="table" style="${box(28, 718, 190, 60)}">See the table</button>
+    ${game.message ? `<button id="swap" style="${box(583, 718, 240, 60)}">Use a different song</button>` : ""}`);
+  on("play", () => {
+    if (!document.fullscreenElement) holdStill(); // Only after the app was closed and reopened here.
+    game.message = "";
+    const song = currentSong();
+    markHeard(song); // The DJ sees it now, so it counts even if the phone is closed halfway.
+    save();
+    playClip(song.audio.video_id, Rules.clipOf(song), (clip) => {
+      if (clip.completed) {
+        chime();
+        return go("place");
+      }
+      game.message = clip.error ? `That didn't play: ${clip.error}. Try again, or use a different song.` : "The clip was cut short. Play it again.";
+      go("dj");
+    });
+  });
+  on("table", () => tableScreen(djScreen));
+  if (game.message) on("swap", swapSong);
+}
+
+// A clip that plays badly or not at all: flag it for the Mac, and give the same player another song.
+function swapSong() {
+  holdStill();
+  flagClip();
+  nextSong();
+}
+
+// ---------- the guesser places ----------
+
+const EDGE = 281; // How far the years sit from the record's center.
+let angles = [];
+
+function gapLabel(cards, gap) {
+  const line = (word, i) => {
+    const small = Rules.smallDate(cards, i);
+    return `<span>${word}${small ? ` ${small},` : ""}</span><b class="u">${Rules.yearOf(cards[i].date)}</b>`;
+  };
+  return (gap > 0 ? line("after", gap - 1) : "") + (gap < cards.length ? line("before", gap) : "");
+}
+
+function queue() {
+  const order = Array.from({ length: count() - 1 }, (_, i) => game.players[(game.active + 1 + i) % count()]);
+  return `<button id="queue" class="queue" aria-label="See the table"><span>Next</span>${order.map((player, i) =>
+    `<span class="ellipsis ${i ? "" : "next"}">${esc(player.name)} ${player.cards.length}</span>`).join("")}</button>`;
+}
+
+function placeScreen() {
+  const { name, cards } = active();
+  const arrow = (path) => `<svg width="22" height="24" viewBox="0 0 22 24" fill="none" stroke="#17131a" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;
+  stage("place", `
+    <div id="dial" class="${cards.length > 15 ? "crowded" : ""}"><div class="sheen"></div>
+      ${cards.map((card, i) => `<div class="year" data-card="${i}"><span>${Rules.yearOf(card.date)}<small>${Rules.smallDate(cards, i)}</small></span></div>`).join("")}
+      <div id="mark" hidden>?</div><div id="label"></div>
+      <button class="nudge" data-nudge="-1" aria-label="Earlier" style="left:126px">${arrow("M15 3 5 12l10 9")}</button>
+      <button class="nudge" data-nudge="1" aria-label="Later" style="left:494px">${arrow("M7 3l10 9-10 9")}</button></div>
+    <div id="arm"></div><div id="pivot"></div>
+    <div style="${box(24, 24, 250, 120)}"><h1 class="ellipsis" style="font-size:42px">${esc(name)}</h1><p style="font-size:20px;margin-top:6px;line-height:1.28">${plural(cards.length, "card")},<br>${toGo(active())} to go</p></div>
+    ${queue()}
+    <button id="bad" style="${box(24, 584, 116, 58)}font-size:17px">Bad clip</button>
+    <button id="again" class="big" style="${box(24, 652, 150, 124)}font-size:20px">Hear it again</button>
+    <button id="drop" class="ink big" style="${box(645, 652, 182, 124)}">Drop it<small>and see the answer</small></button>`);
+  aimNeedle();
+  onAll("[data-nudge]", ({ dataset }) => {
+    moveTo(game.gap === null ? Math.ceil(cards.length / 2) : game.gap + Number(dataset.nudge));
+  });
+  on("queue", () => tableScreen(placeScreen));
+  on("again", () => { holdStill(); go("dj"); });
+  on("bad", swapSong);
+  on("drop", reveal);
+
+  // Touch anywhere on the record and slide.
+  const dial = document.getElementById("dial");
+  const follow = (event) => {
+    const { left, top, width, height } = dial.getBoundingClientRect();
+    const x = event.clientX - left - width / 2;
+    const y = event.clientY - top - height / 2;
+    if (Math.hypot(x, y) < width * 0.2) return; // Too near the middle to tell a direction.
+    let angle = (Math.atan2(y, x) * 180) / Math.PI;
+    if (angle < 90) angle += 360; // Years run clockwise from the bottom.
+    moveTo(angles.filter((a) => angle > a).length);
+  };
+  dial.addEventListener("pointerdown", (event) => {
+    if (event.target.closest("button")) return;
+    dial.setPointerCapture(event.pointerId);
+    follow(event);
+  });
+  dial.addEventListener("pointermove", (event) => { if (dial.hasPointerCapture(event.pointerId)) follow(event); });
+}
+
+function moveTo(gap) {
+  const inside = Math.min(active().cards.length, Math.max(0, gap));
+  if (inside === game.gap) return;
+  game.gap = inside;
+  save();
+  aimNeedle();
+}
+
+// Spreads the years around the edge, with room for the question mark, and points the needle at it.
+function aimNeedle() {
+  const { cards } = active();
+  const { gap } = game;
+  const places = cards.length + (gap === null ? 0 : 1);
+  const span = Math.min(292, (places - 1) * 38);
+  const angleAt = (i) => 270 - span / 2 + (places > 1 ? (span * i) / (places - 1) : 0);
+  const put = (element, angle) => {
+    const radians = (angle * Math.PI) / 180;
+    const [x, y] = [336 + EDGE * Math.cos(radians), 336 + EDGE * Math.sin(radians)];
+    element.style.transform = `translate(${x}px,${y}px)`;
+    return [x + 89, y + 60]; // On the stage.
+  };
+  angles = cards.map((_, i) => angleAt(gap !== null && i >= gap ? i + 1 : i));
+  main.querySelectorAll(".year").forEach((year, i) => {
+    put(year, angles[i]);
+    year.classList.toggle("near", gap !== null && (i === gap || i === gap - 1));
+  });
+  const mark = document.getElementById("mark");
+  const arm = document.getElementById("arm");
+  mark.hidden = gap === null;
+  if (gap === null) {
+    arm.style.width = "92px";
+    arm.style.transform = "translate(89px,60px) rotate(112deg)";
+  } else {
+    const [x, y] = put(mark, angleAt(gap));
+    const [dx, dy] = [x - 768, y - 92];
+    arm.style.width = `${Math.max(20, Math.hypot(dx, dy) - 40)}px`;
+    arm.style.transform = `translate(89px,60px) rotate(${(Math.atan2(dy, dx) * 180) / Math.PI}deg)`;
+  }
+  document.getElementById("label").innerHTML = gap === null
+    ? '<b class="u" style="font-size:29px">Swing the needle</b><span>slide around the record</span>'
+    : gapLabel(cards, gap);
+  document.getElementById("drop").disabled = gap === null;
+}
+
+// ---------- the reveal ----------
+
+function reveal() {
+  const card = cardOf(currentSong());
+  game.result = Rules.judge(active().cards, game.gap, card.date);
+  game.revealed = card;
+  if (game.result === "right") active().cards.splice(game.gap, 0, card);
+  go("reveal");
+}
+
+const RESULTS = {
+  right: (name) => `${name} keeps it!`,
+  wrong: () => "Wrong spot. Nobody gets it.",
+  unsettled: () => "Too close to call. It's set aside.",
+};
+
+// One groove for each player. The first to reach the white line wins.
+function race(x, y, size) {
+  const lanes = game.players.map((player, i) => ({ name: esc(player.name.slice(0, 8)), cards: player.cards.length, color: COLORS[i] })).sort((a, b) => b.cards - a.cards);
+  const few = lanes.length <= 6;
+  const [gap, thick] = few ? [32, 26] : [24, 19];
+  return `<svg style="${box(x, y, size, size)}" viewBox="0 0 564 564" role="img" aria-label="First to ${game.target} wins: ${lanes.map((l) => `${l.name} ${l.cards}`).join(", ")}"><circle cx="282" cy="282" r="280" fill="#17131a"/>
+    ${lanes.map(({ cards, color }, i) => {
+      const r = 257 - i * gap;
+      const done = Math.min(game.target - 0.001, cards);
+      const angle = ((-90 + (360 * done) / game.target) * Math.PI) / 180;
+      const [endX, endY] = [282 + r * Math.cos(angle), 282 + r * Math.sin(angle)].map((n) => n.toFixed(1));
+      return `<circle cx="282" cy="282" r="${r}" fill="none" stroke="#352c3a" stroke-width="2"/><path d="M282 ${282 - r}A${r} ${r} 0 ${done > game.target / 2 ? 1 : 0} 1 ${endX} ${endY}" fill="none" stroke="${color}" stroke-width="${thick}"/><circle cx="${endX}" cy="${endY}" r="${thick / 2 + 2}" fill="${color}"/>`;
+    }).join("")}
+    <rect x="277" y="4" width="10" height="${lanes.length * gap + 6}" fill="#fff"/>
+    ${lanes.map(({ name, cards, color }, i) => {
+      const won = cards >= game.target;
+      return `<text x="270" y="${31 + i * gap}" text-anchor="end" fill="${won ? "#17131a" : color}" stroke="${won ? "none" : "#17131a"}" stroke-width="6" paint-order="stroke" style="font:800 ${few ? 19 : 17}px DM Sans,sans-serif">${name} ${cards}</text>`;
+    }).join("")}
+    <circle cx="282" cy="282" r="${few ? 58 : 52}" fill="${lanes[0].color}"/><circle cx="282" cy="282" r="8" fill="#17131a"/></svg>`;
+}
+
+function leaderText() {
+  const most = Math.max(...game.players.map((player) => player.cards.length));
+  const leaders = game.players.filter((player) => player.cards.length === most).map((player) => esc(player.name));
+  if (most >= game.target) return `${leaders[0]} is there!`;
+  const who = leaders.length > 2 ? `${leaders.length} tied in front` : leaders.length === 2 ? `${leaders.join(" and ")} lead` : `${leaders[0]} leads`;
+  return `${who}, ${game.target - most} to go`;
+}
+
+function nextButton() {
+  if (winner()) return "See the winner";
+  return game.result === "unsettled" ? `${esc(active().name)} goes again` : `Pass the phone to ${esc(nextPlayer().name)}`;
+}
+
+function advance() {
+  holdStill();
+  if (winner()) return go("win");
+  if (game.result !== "unsettled") game.active = Rules.nextFor(game.active, count());
+  nextSong();
+}
+
+function revealScreen() {
+  const { title, artist, date } = game.revealed;
+  const long = title.length + artist.length > 60;
+  stage("reveal", `
+    <h1 style="${box(28, 30, 380, 84)}font-size:30px;display:flex;align-items:center">${esc(RESULTS[game.result](active().name))}</h1>
+    <div style="${box(28, 128, 380, 474)}overflow:hidden">
+      <div class="u" style="font-size:104px;letter-spacing:-7px;line-height:.95">${Rules.yearOf(date)}</div>
+      <div style="font-size:28px;font-weight:800;margin-top:10px;min-height:36px">${Rules.monthDay(date)}</div>
+      <div class="u" id="title" style="font-size:${long ? 24 : 32}px;margin-top:18px;line-height:1.14;overflow-wrap:anywhere">${esc(title)}</div>
+      <div id="artist" style="font-size:${long ? 21 : 27}px;margin-top:10px">${esc(artist)}</div></div>
+    ${race(424, 24, 410)}
+    <div style="${box(424, 444, 410, 160)}text-align:center"><div class="u" style="font-size:25px">First to ${game.target} wins</div><div style="font-size:20px;margin-top:8px">${leaderText()}</div>
+      <button id="table" style="height:54px;margin-top:14px;font-size:18px;padding:0 24px">See the table</button></div>
+    <button class="ink big" id="next" style="${box(28, 626, 795, 148)}font-size:32px">${nextButton()} &rarr;</button>`);
+  on("next", advance);
+  on("table", () => tableScreen(revealScreen));
+}
+
+// ---------- the table: everyone's row ----------
+
+function tableScreen(back) {
+  const longest = Math.max(...game.players.map((player) => player.cards.length));
+  const size = count() > 5 && longest > 10 ? "compact" : count() <= 4 && longest <= 16 ? "roomy" : "";
+  stage("table", `
+    <h1 style="${box(28, 28, 500, 50)}font-size:38px">The table</h1>
+    <p style="${box(500, 34, 323, 40)}text-align:right;font-size:20px">First to ${game.target} wins</p>
+    <div class="rows ${size}" style="${box(28, 88, 795, 600)}">${game.players.map(({ name, cards }, i) => `<div class="${i === game.active ? "active" : ""}">
+      <div class="who"><div class="ellipsis">${esc(name)}</div><small>${plural(cards.length, "card")}, ${Math.max(0, game.target - cards.length)} to go</small></div>
+      <div class="cards">${cards.map((card, k) => {
+        const small = Rules.smallDate(cards, k);
+        const fresh = back === revealScreen && i === game.active && game.result === "right" && card.id === game.revealed.id;
+        return `<span class="${fresh ? "new" : ""}">${Rules.yearOf(card.date)}${small ? `<small>${small}</small>` : ""}</span>`;
+      }).join("")}</div></div>`).join("")}</div>
+    <button id="back" class="ink big" style="${box(28, 702, 610, 76)}">Back to the game</button>
+    <button id="leave" style="${box(652, 702, 171, 76)}">Main menu</button>`);
+  on("back", () => back());
+  on("leave", () => setupScreen());
+}
+
+// ---------- the end ----------
+
+function winScreen() {
+  const { name } = winner();
+  stage("win", `
+    <h1 style="${box(28, 30, 795, 80)}font-size:${name.length > 8 ? 40 : name.length > 6 ? 52 : 66}px;text-align:center">${esc(name)} wins!</h1>
+    <p style="${box(28, 116, 795, 30)}text-align:center;font-size:21px">First to ${game.target}</p>
+    ${race(170, 158, 510)}
+    <button id="new" class="ink big" style="${box(228, 682, 395, 94)}">New game</button>
+    <button id="table" style="${box(28, 712, 170, 64)}">See the table</button>`);
+  on("table", () => tableScreen(winScreen));
+  on("new", () => {
+    game = null;
+    save();
+    setupScreen();
+  });
+}
+
+function outScreen() {
+  stage("out", `
+    <h1 style="${box(28, 60, 795, 170)}font-size:54px">No new songs left</h1>
+    <p style="${box(28, 220, 795, 160)}font-size:24px;line-height:1.4">Every song that fits this game has been heard, and songs never repeat. The game is saved. Load more songs, then carry on from here.</p>
+    <button id="song-pool" class="ink big" style="${box(28, 420, 795, 120)}">Song pool</button>
+    <button id="carry-on" class="big" style="${box(28, 560, 390, 100)}">Carry on</button>
+    <button id="table" class="big" style="${box(433, 560, 390, 100)}">See the table</button>`);
+  on("song-pool", () => poolScreen());
+  on("carry-on", () => nextSong());
+  on("table", () => tableScreen(outScreen));
+}
+
+const SCREENS = { first: firstScreen, dj: djScreen, place: placeScreen, reveal: revealScreen, win: winScreen, out: outScreen };
+
+// The player is never a saved screen, so a clip that was cut off reopens on the screen that asks for the DJ.
+function resume() {
+  if (game && SCREENS[game.screen]) SCREENS[game.screen]();
+  else setupScreen();
+}
+
+document.addEventListener("visibilitychange", () => { if (!document.hidden && game) keepAwake(); });
+navigator.serviceWorker?.register("sw.js");
+resume();

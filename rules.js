@@ -2,63 +2,12 @@
 
 // The game's rules, with no screens and no player. Also loaded by the tests.
 const Rules = (() => {
-  const LEVELS = ["easy", "medium", "hard"];
   const MAX_CLIP_S = 15;
-
-  function videoIdFrom(text) {
-    const trimmed = text.trim();
-    if (/^[\w-]{11}$/.test(trimmed)) return trimmed;
-    return trimmed.match(/(?:[?&]v=|youtu\.be\/|\/embed\/)([\w-]{11})(?![\w-])/)?.[1] ?? null;
-  }
-
-  // Dates are "1987", "1987-06" or "1987-06-12": only as precise as they are known.
-  function isDate(text) {
-    if (!/^\d{4}(-\d{2}(-\d{2})?)?$/.test(text)) return false;
-    const [year, month = "01", day = "01"] = text.split("-");
-    const date = new Date(`${year}-${month}-${day}T00:00:00Z`);
-    return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(`${year}-${month}-${day}`);
-  }
 
   function makeClip(start, end = start + MAX_CLIP_S) {
     const round = (n) => Math.round(n * 100) / 100;
     if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start) return null;
     return { start: round(start), end: round(Math.min(end, start + MAX_CLIP_S)) };
-  }
-
-  // Moves the start. An end that was set by hand (a clip shorter than 15 s) stays where it is.
-  function nudge(clip, seconds) {
-    const fullLength = clip.end - clip.start >= MAX_CLIP_S - 0.001;
-    const start = Math.max(0, clip.start + seconds);
-    return makeClip(start, fullLength ? undefined : clip.end) ?? clip;
-  }
-
-  // One song per line: link | date | easy | medium | hard | title | artist
-  // A level is a start in seconds, or a start and an end such as 181.5-194.5.
-  function parseSongs(text) {
-    const songs = [];
-    const problems = [];
-    const lines = text.split("\n").map((line) => line.trim()).filter(Boolean);
-    lines.forEach((line, i) => {
-      const parts = line.split("|").map((part) => part.trim());
-      const [link = "", date = "", ...rest] = parts;
-      const clips = {};
-      LEVELS.forEach((level, k) => {
-        const match = (rest[k] ?? "").match(/^(\d+(?:\.\d+)?)(?:\s*-\s*(\d+(?:\.\d+)?))?$/);
-        clips[level] = match && makeClip(Number(match[1]), match[2] ? Number(match[2]) : undefined);
-      });
-      const song = { videoId: videoIdFrom(link), date, clips, title: rest[3] ?? "", artist: rest[4] ?? "" };
-      const missing = [
-        !song.videoId && "a YouTube link",
-        !isDate(date) && "a release date such as 1987-06-12",
-        ...LEVELS.map((level) => !clips[level] && `a start time for ${level}`),
-        !song.title && "a title",
-        !song.artist && "an artist",
-      ].filter(Boolean);
-      if (missing.length) problems.push(`Song ${i + 1} needs ${missing.join(", ")}.`);
-      songs.push(song);
-    });
-    if (!lines.length) problems.push("Paste at least one song.");
-    return { songs, problems };
   }
 
   // -1 when a came out first, 1 when b did, 0 for the same day, null when the known dates can't tell.
@@ -82,26 +31,57 @@ const Rules = (() => {
   const djFor = (active, count) => (active - 1 + count) % count;
   const nextFor = (active, count) => (active + 1) % count;
 
-  function dateText(date, withDay) {
-    const [year, month, day] = date.split("-");
-    if (!withDay || !month) return year;
-    const name = new Date(Date.UTC(2000, Number(month) - 1, 1)).toLocaleString("en-US", { month: "long", timeZone: "UTC" });
-    return day ? `${name} ${Number(day)}, ${year}` : `${name} ${year}`;
+  const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const yearOf = (date) => date.slice(0, 4);
+
+  // "Jun 12", "Jun" or nothing, as far as the date is known.
+  function monthDay(date) {
+    const [, month, day] = date.split("-");
+    return month ? `${MONTHS[Number(month) - 1]}${day ? ` ${Number(day)}` : ""}` : "";
   }
 
   // Month and day show only on cards that share a year.
-  function cardDate(cards, i) {
-    const year = cards[i].date.slice(0, 4);
-    return dateText(cards[i].date, cards.filter((card) => card.date.startsWith(year)).length > 1);
+  function smallDate(cards, i) {
+    const shared = cards.filter((card) => yearOf(card.date) === yearOf(cards[i].date)).length > 1;
+    return shared ? monthDay(cards[i].date) : "";
   }
 
-  function gapText(cards, gap) {
-    const before = gap > 0 ? `after ${cardDate(cards, gap - 1)}` : "";
-    const after = gap < cards.length ? `before ${cardDate(cards, gap)}` : "";
-    return [before, after].filter(Boolean).join(", ");
+  // Each song plays one clip, the easy one.
+  function clipOf(song) {
+    const clip = song.clips?.easy?.[0];
+    return clip ? makeClip(clip.start, clip.end ?? undefined) : null;
   }
 
-  return { LEVELS, isDate, makeClip, nudge, parseSongs, compareDates, judge, djFor, nextFor, dateText, cardDate, gapText };
+  const canPlay = (song) => song.audio?.source === "youtube" && Boolean(song.audio.video_id) && clipOf(song) !== null;
+
+  // Picks the next song. One whose date can't be ordered against this player's cards comes up only when nothing else is left.
+  function pick(songs, cards, random = Math.random) {
+    const clear = songs.filter((song) => cards.every((card) => compareDates(card.date, song.release_date) !== null));
+    const from = clear.length ? clear : songs;
+    return from[Math.floor(random() * from.length)] ?? null;
+  }
+
+  // Plays the game many times over to see how many songs it takes. Guesses miss by a typical 4 years over 60.
+  function estimate(players, target) {
+    const SPAN = 60, MISS = 4, GAMES = 60, SPARE = 1.15, SECONDS_PER_SONG = 42;
+    const miss = () => (Array.from({ length: 6 }, Math.random).reduce((a, b) => a + b) - 3) * Math.SQRT2 * MISS;
+    const spot = (row, year) => row.filter((card) => card < year).length;
+    const turns = Array.from({ length: GAMES }, () => {
+      const rows = Array.from({ length: players }, () => [Math.random() * SPAN]);
+      for (let turn = 0; ; turn++) {
+        const row = rows[turn % players];
+        const year = Math.random() * SPAN;
+        const place = spot(row, year);
+        if (spot(row, year + miss()) === place) row.splice(place, 0, year);
+        if (row.length >= target) return turn + 1;
+      }
+    }).sort((a, b) => a - b);
+    const usual = turns[Math.floor(GAMES / 2)];
+    const long = turns[Math.floor(GAMES * 0.9)];
+    return { minutes: (usual * SECONDS_PER_SONG) / 60, songs: Math.ceil(((long + players) * SPARE) / 5) * 5 };
+  }
+
+  return { makeClip, compareDates, judge, djFor, nextFor, yearOf, monthDay, smallDate, clipOf, canPlay, pick, estimate };
 })();
 
 if (typeof module !== "undefined") module.exports = Rules;

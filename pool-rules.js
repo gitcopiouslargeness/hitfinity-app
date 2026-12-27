@@ -144,6 +144,8 @@ const PoolRules = (() => {
     return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(atob(encoded), (c) => c.charCodeAt(0))));
   }
 
+  const writeSong = (song) => btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(song))));
+
   // Never puts anything from the file in a message, because the file holds sealed songs.
   function readSongsFile(text) {
     try {
@@ -293,7 +295,7 @@ const PoolRules = (() => {
 
   return {
     DECADES, GENRES, FAMILIARITY, MOST, DECADE_AMOUNTS, DEFAULTS, genreNamed, matches, isBanned, playable, count,
-    playlistId, applyChange, recordChange, mergeSettings, readSongsFile, songsIn, understand, readBack,
+    playlistId, applyChange, recordChange, mergeSettings, readSong, writeSong, readSongsFile, songsIn, understand, readBack,
   };
 })();
 
