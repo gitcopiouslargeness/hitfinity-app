@@ -117,6 +117,7 @@ function markHeard(song) {
   const at = new Date().toISOString();
   localStorage.setItem("heard", JSON.stringify([...(load("heard") ?? []), { id: song.id, at }]));
   rememberArtist(song, at);
+  keepTitles([song]);
 }
 
 function flagClip() {
@@ -168,8 +169,8 @@ function setupScreen(problem = "") {
   const songs = readySongs(setup.explicit);
   const ready = songs.length;
   const leftOut = readySongs(true).length - ready;
-  const filtered = PoolRules.count(songs, pool.settings, new Set(), false) < Math.min(ready, needs.songs);
-  const songsText = !ready ? "Load real songs in Song pool." : ready < needs.songs ? `This game may need ${needs.songs}, so it could stop early.` : filtered ? "Your filters may leave too few for this game." : "Enough for this game.";
+  const fits = ready ? matching(setup.explicit) : 0;
+  const songsText = !ready ? "Load real songs in Song pool." : ready < needs.songs ? `This game may need ${needs.songs}, so it could stop early.` : fits < needs.songs ? `${sentence(roughly(fits))} match your filters. This game may need ${needs.songs}.` : "Enough for this game.";
   const stepper = (key, text) => `<div class="stepper"><span>${text}</span>
     <button data-step="-1" data-key="${key}" ${setup[key] <= LIMITS[key][0] ? "disabled" : ""} aria-label="Fewer: ${text}">&minus;</button><output class="u">${setup[key]}</output>
     <button data-step="1" data-key="${key}" ${setup[key] >= LIMITS[key][1] ? "disabled" : ""} aria-label="More: ${text}">+</button></div>`;
@@ -559,8 +560,10 @@ function winScreen() {
     <p style="${box(28, 116, 795, 30)}text-align:center;font-size:21px">First to ${game.target}${game.extra ? `, after ${plural(game.extra, "extra inning")}` : ""}</p>
     ${race(170, 158, 510)}
     <button id="new" class="ink big" style="${box(228, 682, 395, 94)}">New game</button>
-    <button id="table" style="${box(28, 712, 170, 64)}">See the table</button>`);
+    <button id="table" style="${box(28, 712, 170, 64)}">See the table</button>
+    ${game.test ? "" : `<button id="label-songs" style="${box(653, 712, 170, 64)}">Label the songs</button>`}`);
   on("table", () => tableScreen(winScreen));
+  if (!game.test) on("label-songs", () => labelsScreen(winScreen));
   on("new", endGame);
 }
 

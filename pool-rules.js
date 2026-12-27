@@ -181,7 +181,10 @@ const PoolRules = (() => {
       if (!good) return { problem: "That songs file is damaged. Make a new one on the Mac." };
       // One sealed song is enough to treat the whole file as secret.
       const test = file.test === true && songs.every((song) => song.sealed === false);
-      return { pack: { made_at: file.made_at, test, songs: file.songs }, settings: s };
+      // Songs already played in real games, for labeling them. Older files don't have the list.
+      const played = (file.played ?? []).map(readSong);
+      if (!played.every((song) => song.id && song.title && song.artist)) return { problem: "That songs file is damaged. Make a new one on the Mac." };
+      return { pack: { made_at: file.made_at, test, songs: file.songs }, settings: s, played };
     } catch {
       return { problem: "That file can't be read. Pick the hitfinity-songs file from the Mac." };
     }

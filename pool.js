@@ -1,13 +1,14 @@
 "use strict";
 
-// The Song pool screens, and swapping files with the Mac. They show one total, never songs
-// and never counts by decade or genre. What the pool leans toward is a hint too, so it stays behind a button.
+// The Song pool screens, and swapping files with the Mac. They show how many songs are loaded and
+// roughly how many match the filters, never songs and never counts by decade or genre. What the pool leans toward is a
+// hint too, so it stays behind a button.
 
 const LISTS = {
   always_include: { label: "Always include", hint: "Artists or styles you love", add: "One artist or style" },
   never_include: {
     label: "Never include", hint: "Artists, songs or styles", add: "One artist, song or style",
-    note: "For a song, you can add the artist: song by artist. A ban works at once. You won't be told if it took a song out, because that would be a hint.",
+    note: "For a song, you can add the artist: song by artist. A ban works at once. You won't be told if it took a song out, because that would be a hint, and the number of songs that match doesn't count it.",
   },
   seed_playlists: {
     label: "Learn from a playlist", hint: "Paste a YouTube playlist link", add: "YouTube playlist link",
@@ -58,6 +59,17 @@ function loadedCount() {
   return packSongs().filter((song) => !heard.has(song.id)).length;
 }
 
+// How many of them a game could deal now. Bans on an artist, song or style aren't taken off a real pool's number, and it is
+// rounded down, so that changing a filter hints at the mix as little as possible.
+function matching(explicit) {
+  const heard = heardIds();
+  const songs = packSongs().filter((song) => Rules.canPlay(song) && (explicit || song.tags?.explicit === false));
+  return PoolRules.count(songs, pool.settings, heard, pool.pack?.test ?? false);
+}
+
+const sentence = (text) => text[0].toUpperCase() + text.slice(1);
+const roughly = (number) => (number >= 10 ? `about ${(Math.floor(number / 10) * 10).toLocaleString("en-US")}` : number ? "fewer than 10" : "none");
+
 // ---------- the screen ----------
 
 function listSummary(key) {
@@ -67,17 +79,22 @@ function listSummary(key) {
 }
 
 function poolHomeScreen() {
+  const { settings } = pool;
   const ready = loadedCount();
   show("pool-home", `<div id="pool">
     <h1 style="${box(28, 22, 480, 60)}font-size:46px">Song pool</h1>
-    <h1 id="pool-ready" style="${box(28, 130, 795, 90)}font-size:72px;text-align:left">${ready.toLocaleString("en-US")} ready</h1>
-    <p style="${box(28, 236, 795, 110)}font-size:23px;line-height:1.4">${ready ? "A mix of songs you haven't heard. Any of them can come up, unless you filter them out." : "Load songs from the Mac to get started."}${pool.pack?.test ? "<br>These are test songs." : ""}</p>
-    <button id="pool-swap" class="big" style="${box(28, 366, 795, 120)}">Swap with Mac<small>Load new songs, or send your choices</small></button>
-    <button id="pool-steer" class="big" style="${box(28, 502, 795, 120)}">Filter and steer<small>Shows what the pool leans toward, never the songs</small></button>
-    <button id="pool-done" class="ink big" style="${box(28, 654, 795, 120)}">Set up a game</button>
+    <h1 id="pool-ready" style="${box(28, 130, 795, 90)}font-size:72px;text-align:left">${ready.toLocaleString("en-US")} loaded</h1>
+    <p id="pool-matching" style="${box(28, 224, 795, 34)}font-size:25px">${ready ? `${sentence(roughly(matching(setup.explicit)))} match your filters, with explicit songs ${setup.explicit ? "on" : "off"}.` : "Load songs from the Mac to get started."}</p>
+    <p style="${box(28, 266, 795, 90)}font-size:20px;line-height:1.35">${ready ? "You haven't heard any of these. A game deals only the ones that match." : ""}${pool.pack?.test ? " These are test songs."
+      : ready && settings.never_include.length ? " Names under Never include are kept out too, but aren't counted here, so the number can't give them away." : ""}</p>
+    <button id="pool-swap" class="big" style="${box(28, 360, 795, 88)}">Swap with Mac<small>Load new songs, or send your choices</small></button>
+    <button id="pool-steer" class="big" style="${box(28, 458, 795, 88)}">Filter and steer<small>Shows what the pool leans toward, never the songs</small></button>
+    <button id="pool-labels" class="big" style="${box(28, 556, 795, 88)}">Label played songs<small>Say how well known they really were</small></button>
+    <button id="pool-done" class="ink big" style="${box(28, 666, 795, 108)}">Set up a game</button>
   </div>`);
   on("pool-swap", () => swapDialog());
   on("pool-steer", () => poolScreen());
+  on("pool-labels", () => labelsScreen());
   on("pool-done", () => setupScreen());
 }
 
@@ -89,7 +106,7 @@ function poolScreen() {
   show("pool", `<div id="pool">
     <h1 style="${box(28, 22, 480, 60)}font-size:46px">Song pool</h1>
     <div id="pool-ready" style="${box(500, 24, 323, 56)}"><b class="u">${loadedCount().toLocaleString("en-US")} loaded</b><br>
-      ${pool.pack?.test ? "test songs only" : "before any filters"}</div>
+      ${pool.pack?.test ? "test songs only" : `${roughly(matching(setup.explicit))} match, explicit ${setup.explicit ? "on" : "off"}`}</div>
     <textarea id="pool-words" aria-label="Describe your song pool" autocomplete="off" placeholder="Anything goes. Say what you'd like more or less of." style="${box(28, 96, 646, 86)}">${esc(typed)}</textarea>
     <button id="pool-apply" class="ink" style="${box(686, 96, 137, 86)}font-size:22px">Apply</button>
     <h2 style="${box(28, 198, 390, 26)}">How much from each decade</h2>
@@ -246,7 +263,7 @@ function swapDialog(message = "") {
     <p>Do this between games. The phone never needs the Mac while you play.</p>
     <p role="status"><b>${esc(message)}</b></p>
     <h2>1. Send your choices</h2>
-    <p>${waiting ? `${plural(waiting, "change")} to send.` : "No new changes."} This also sends which songs you've heard, without naming them, and the results of ${plural((load("games") ?? []).length, "finished game")}.</p>
+    <p>${waiting ? `${plural(waiting, "change")} to send.` : "No new changes."} This also sends which songs you've heard, without naming them, the results of ${plural((load("games") ?? []).length, "finished game")}, and your labels for played songs.</p>
     <button id="send" class="ink wide">Send to Mac</button>
     <h2>2. Load new songs</h2>
     <p>${loaded}</p>
@@ -265,7 +282,7 @@ async function sendToMac() {
   const through = pool.changes.at(-1)?.at ?? pool.sentThrough;
   const content = JSON.stringify({
     format: 1, kind: "phone", made_at: new Date().toISOString(),
-    changes: pool.changes, heard: load("heard") ?? [], flags: load("flags") ?? [], games: load("games") ?? [],
+    changes: pool.changes, heard: load("heard") ?? [], flags: load("flags") ?? [], games: load("games") ?? [], labels: load("labels") ?? [],
   });
   const file = new File([content], "hitfinity-phone.txt", { type: "text/plain" });
   let message = "Sent. Changes stay on this phone until the Mac confirms them.";
@@ -290,8 +307,9 @@ async function sendToMac() {
 
 // Returns what to tell the person.
 function loadSongs(text) {
-  const { problem, pack, settings } = PoolRules.readSongsFile(text);
+  const { problem, pack, settings, played } = PoolRules.readSongsFile(text);
   if (problem) return problem;
+  if (!pack.test) keepTitles(played);
   if (pool.pack && pool.pack.test === pack.test && Date.parse(pack.made_at) < Date.parse(pool.pack.made_at)) {
     return "That file is older than the songs already here, so nothing changed.";
   }

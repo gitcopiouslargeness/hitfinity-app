@@ -44,3 +44,15 @@
 #pool-dialog .buttons button { flex: 1; }
 .entry { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 2px solid #ecdcc0; }
 .entry span { min-width: 0; overflow-wrap: anywhere; }
+
+/* labels for played songs */
+body[data-screen="labels"] { background: #dcab55; }
+#which-game { font: inherit; color: inherit; background: var(--paper); border: 3px solid var(--ink); border-radius: 16px; padding: 0 12px; text-overflow: ellipsis; }
+#label-list { overflow-y: auto; overscroll-behavior: contain; }
+#label-list p { font-size: 18px; margin: 12px 4px; }
+.label-row { display: grid; grid-template-columns: 1fr repeat(4, 104px); gap: 7px; align-items: center; background: #ffffff38; border-radius: 16px; padding: 8px 10px; margin-bottom: 7px; }
+.label-row b, .label-row span { display: block; overflow-wrap: anywhere; line-height: 1.2; }
+.label-row span { font-size: 16px; font-weight: 500; }
+#pool .label-row button { height: 52px; padding: 0 4px; font-size: 16px; line-height: 1.1; border-radius: 14px; }
+#pool .label-row .now { box-shadow: inset 0 0 0 3px var(--ink); }
+#pool .label-row [aria-pressed="true"] { background: var(--ink); color: #fff; }
