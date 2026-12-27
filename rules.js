@@ -29,7 +29,6 @@ const Rules = (() => {
   }
 
   const djFor = (active, count) => (active - 1 + count) % count;
-  const nextFor = (active, count) => (active + 1) % count;
 
   const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   const yearOf = (date) => date.slice(0, 4);
@@ -69,10 +68,25 @@ const Rules = (() => {
   const canPlay = (song) => song.audio?.source === "youtube" && Boolean(song.audio.video_id) && clipOf(song) !== null;
 
   // Picks the next song. One whose date can't be ordered against this player's cards comes up only when nothing else is left.
-  function pick(songs, cards, random = Math.random) {
+  // Among the rest, artists nobody has heard come first, then those heard longest ago. lastHeard gives a time, or "" for never.
+  function pick(songs, cards, lastHeard = () => "", random = Math.random) {
     const clear = songs.filter((song) => cards.every((card) => compareDates(card.date, song.release_date) !== null));
-    const from = clear.length ? clear : songs;
+    const known = clear.length ? clear : songs;
+    const times = known.map(lastHeard).sort();
+    const from = known.filter((song) => lastHeard(song) <= times[Math.floor(times.length / 4)] && (times[0] !== "" || lastHeard(song) === ""));
     return from[Math.floor(random() * from.length)] ?? null;
+  }
+
+  // Whose turn it is next, or who won. Like baseball, a round is finished after someone reaches the target, so everyone
+  // gets the same number of turns. Turns that can't even tie are skipped. A tie goes to extra rounds between those tied.
+  // counts holds each player's cards, contenders the players still in it, in turn order.
+  function afterTurn({ target, active, contenders, extra }, counts) {
+    const most = Math.max(...contenders.map((i) => counts[i]));
+    const left = contenders.filter((i) => i > active && (most < target || counts[i] + 1 >= most));
+    if (left.length) return { active: left[0], contenders, extra };
+    if (most < target) return { active: contenders[0], contenders, extra };
+    const tied = contenders.filter((i) => counts[i] === most);
+    return tied.length === 1 ? { winner: tied[0] } : { active: tied[0], contenders: tied, extra: extra + 1 };
   }
 
   // Plays the game many times over to see how many songs it takes. Guesses miss by a typical 4 years over 60.
@@ -87,7 +101,7 @@ const Rules = (() => {
         const year = Math.random() * SPAN;
         const place = spot(row, year);
         if (spot(row, year + miss()) === place) row.splice(place, 0, year);
-        if (row.length >= target) return turn + 1;
+        if (turn % players === players - 1 && rows.some((r) => r.length >= target)) return turn + 1;
       }
     }).sort((a, b) => a - b);
     const usual = turns[Math.floor(GAMES / 2)];
@@ -95,7 +109,7 @@ const Rules = (() => {
     return { minutes: (usual * SECONDS_PER_SONG) / 60, songs: Math.ceil(((long + players) * SPARE) / 5) * 5 };
   }
 
-  return { makeClip, compareDates, judge, djFor, nextFor, yearOf, monthDay, sameYear, clipOf, canPlay, pick, estimate };
+  return { makeClip, compareDates, judge, djFor, afterTurn, yearOf, monthDay, sameYear, clipOf, canPlay, pick, estimate };
 })();
 
 if (typeof module !== "undefined") module.exports = Rules;

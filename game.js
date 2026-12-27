@@ -7,6 +7,7 @@ const COLORS = ["#dd8660", "#e9b44c", "#8fc4bd", "#fff3dc", "#aebc6c", "#c690b4"
 const setup = { names: ["", "", "", "", "", "", "", ""], players: 4, target: 10, ...load("setup"), explicit: false }; // Explicit starts off each time.
 let game = load("game"); // The song being guessed stays encoded in here until it is revealed.
 
+
 function save() {
   if (game) localStorage.setItem("game", JSON.stringify(game));
   else localStorage.removeItem("game");
@@ -20,16 +21,51 @@ function go(screenName) {
 
 const count = () => game.players.length;
 const active = () => game.players[game.active];
-const dj = () => game.players[Rules.djFor(game.active, count())];
-const nextPlayer = () => game.players[Rules.nextFor(game.active, count())];
+const dj = () => game.players[game.dj ?? Rules.djFor(game.active, count())]; // Whoever just finished a turn.
 const toGo = (player) => Math.max(0, game.target - player.cards.length);
-const winner = () => game.players.find((player) => player.cards.length >= game.target);
-const standing = (player) => `${plural(player.cards.length, "card")}, ${toGo(player)} to go`;
+const standing = (player) => plural(player.cards.length, "card") + (toGo(player) ? `, ${toGo(player)} to go` : "");
+const mostCards = () => Math.max(...game.contenders.map((i) => game.players[i].cards.length));
+const upNext = () => Rules.afterTurn(game, game.players.map((player) => player.cards.length));
 const currentSong = () => PoolRules.readSong(game.song);
 
 // Every game screen is drawn on the 851 x 800 stage.
 function stage(name, html) {
   show(name, `<div id="stage">${html}${game?.test && name !== "setup" ? '<div id="test-mark">Test game, test songs only</div>' : ""}</div>`);
+}
+
+// ---------- history ----------
+
+// Every finished real game, for lifetime statistics. It holds names, so it stays on this phone and the Mac.
+function keepResult() {
+  if (game.test || game.kept) return;
+  game.kept = true;
+  const { started_at, ended_at, target, extra, winner, turns, rebuilt = false } = game;
+  const players = game.players.map(({ name, cards }) => ({ name, cards: cards.map(({ id, date }) => ({ id, date })) }));
+  localStorage.setItem("games", JSON.stringify([...(load("games") ?? []), {
+    id: crypto.randomUUID(), started_at, ended_at: ended_at ?? new Date().toISOString(), target, extra, winner, players, turns, rebuilt,
+  }]));
+  save();
+}
+
+const turnOf = (song, player, result, at) => ({
+  player, song: song.id, date: song.release_date, genres: song.tags?.genres ?? [], familiarity: song.tags?.familiarity ?? null, result, extra: game.extra, at,
+});
+
+// Older versions kept no list of turns, but the order songs were dealt in and everyone's cards tell most of it.
+function rebuildTurns() {
+  const times = new Map((load("heard") ?? []).map((song) => [song.id, song.at]));
+  const songs = new Map(packSongs().map((song) => [song.id, song]));
+  const current = ["reveal", "win"].includes(game.screen) ? null : game.song && currentSong().id;
+  const at = game.used.map((id) => times.get(id)).filter(Boolean);
+  game.rebuilt = true;
+  game.started_at ??= at[0] ?? null;
+  game.ended_at = game.screen === "win" ? at.at(-1) : undefined;
+  return game.used.slice(count()).filter((id) => id !== current).map((id) => {
+    const player = game.players.findIndex(({ cards }) => cards.some((card) => card.id === id));
+    const card = game.players[player]?.cards.find((c) => c.id === id);
+    const song = songs.get(id) ?? { id, release_date: card?.date ?? null };
+    return turnOf(song, player < 0 ? null : player, player < 0 ? null : "right", times.get(id) ?? null);
+  });
 }
 
 // ---------- dealing ----------
@@ -44,17 +80,42 @@ function songsFor({ test, explicit }) {
     .filter((song) => Rules.canPlay(song) && (explicit || song.tags?.explicit === false));
 }
 
+// Encoded, because the artist of the song being guessed is saved too.
+function artistKey(song) {
+  return PoolRules.writeSong(PoolRules.leadArtist(song.artist));
+}
+
 function draw(cards) {
   // Starting cards, swapped songs and wrong guesses are all in game.used, so nothing comes up twice in a game.
-  const song = Rules.pick(songsFor(game).filter((s) => !game.used.includes(s.id)), cards);
-  if (song) game.used.push(song.id);
+  const unused = songsFor(game).filter((s) => !game.used.includes(s.id) && !(s.releases ?? []).some((album) => game.albums.includes(album)));
+  // An artist comes up again only when there is nobody else left.
+  const newArtists = unused.filter((s) => !game.artists.includes(artistKey(s)));
+  const lastHeard = game.test ? {} : load("artists") ?? {};
+  const song = Rules.pick(newArtists.length ? newArtists : unused, cards, (s) => lastHeard[artistKey(s)] ?? "");
+  if (song) {
+    game.used.push(song.id);
+    game.artists.push(artistKey(song));
+    game.albums.push(...song.releases ?? []);
+  }
   return song;
+}
+
+function rememberArtist(song, at) {
+  localStorage.setItem("artists", JSON.stringify({ ...load("artists"), [artistKey(song)]: at }));
+}
+
+// Songs heard before the app kept track of artists.
+if (!load("artists") && pool.pack && !pool.pack.test) {
+  const times = new Map((load("heard") ?? []).map((song) => [song.id, song.at]));
+  for (const song of packSongs()) if (times.has(song.id)) rememberArtist(song, times.get(song.id));
 }
 
 // A song heard in a real game never comes back on this phone. The list also goes to the Mac.
 function markHeard(song) {
   if (game.test || heardIds().has(song.id)) return;
-  localStorage.setItem("heard", JSON.stringify([...(load("heard") ?? []), { id: song.id, at: new Date().toISOString() }]));
+  const at = new Date().toISOString();
+  localStorage.setItem("heard", JSON.stringify([...(load("heard") ?? []), { id: song.id, at }]));
+  rememberArtist(song, at);
 }
 
 function flagClip() {
@@ -72,12 +133,16 @@ function startGame(test) {
   const names = setup.names.slice(0, setup.players).map((name, i) => name.trim() || `Player ${i + 1}`);
   const rules = { test, explicit: setup.explicit };
   if (songsFor(rules).length <= names.length) return false;
-  game = { ...rules, target: setup.target, players: names.map((name) => ({ name, cards: [] })), active: 0, used: [], song: null, gap: null, result: null, message: "" };
-  for (const player of game.players) {
-    const song = draw([]);
-    markHeard(song);
-    player.cards.push(cardOf(song));
+  game = { ...rules, target: setup.target, players: names.map((name) => ({ name, cards: [] })), active: 0, dj: null, contenders: names.map((_, i) => i), extra: 0, started_at: new Date().toISOString(), turns: [], used: [], artists: [], albums: [], song: null, gap: null, result: null, message: "" };
+  const first = game.players.map(() => draw([]));
+  if (first.includes(null)) {
+    game = null;
+    return false;
   }
+  first.forEach((song, i) => {
+    markHeard(song);
+    game.players[i].cards.push(cardOf(song));
+  });
   holdStill();
   go("first");
   return true;
@@ -88,19 +153,22 @@ function startGame(test) {
 const estimates = {};
 const minutesText = (minutes) => (minutes < 100 ? `${Math.max(5, Math.round(minutes / 5) * 5)} min` : `${Math.round(minutes / 30) / 2} hours`);
 
-// Leaves out only what the pool's buttons switch off. A named ban must not change a number that Steve sees.
-function readyCount() {
-  if (!pool.pack || pool.pack.test) return 0;
-  const songs = PoolRules.songsIn(pool.pack).filter((song) => Rules.canPlay(song) && (setup.explicit || song.tags?.explicit === false));
-  return PoolRules.count(songs, pool.settings, heardIds(), false).ready;
+// Real songs that are loaded and unheard. Filters don't change these numbers, so they can't tell what was taken out.
+function readySongs(explicit) {
+  if (!pool.pack || pool.pack.test) return [];
+  const heard = heardIds();
+  return packSongs().filter((song) => !heard.has(song.id) && Rules.canPlay(song) && (explicit || song.tags?.explicit === false));
 }
 
 const testCount = () => songsFor({ test: true, explicit: setup.explicit }).length;
 
 function setupScreen(problem = "") {
   const needs = estimates[`${setup.players} ${setup.target}`] ??= Rules.estimate(setup.players, setup.target);
-  const ready = readyCount();
-  const songsText = !ready ? "Load real songs in Song pool." : ready < needs.songs ? `This game may need ${needs.songs}, so it could stop early.` : "Enough for this game.";
+  const songs = readySongs(setup.explicit);
+  const ready = songs.length;
+  const leftOut = readySongs(true).length - ready;
+  const filtered = PoolRules.count(songs, pool.settings, new Set(), false) < Math.min(ready, needs.songs);
+  const songsText = !ready ? "Load real songs in Song pool." : ready < needs.songs ? `This game may need ${needs.songs}, so it could stop early.` : filtered ? "Your filters may leave too few for this game." : "Enough for this game.";
   const stepper = (key, text) => `<div class="stepper"><span>${text}</span>
     <button data-step="-1" data-key="${key}" ${setup[key] <= LIMITS[key][0] ? "disabled" : ""} aria-label="Fewer: ${text}">&minus;</button><output class="u">${setup[key]}</output>
     <button data-step="1" data-key="${key}" ${setup[key] >= LIMITS[key][1] ? "disabled" : ""} aria-label="More: ${text}">+</button></div>`;
@@ -111,7 +179,7 @@ function setupScreen(problem = "") {
       `<input data-name="${i}" maxlength="10" autocomplete="off" autocapitalize="words" value="${esc(name)}" placeholder="Player ${i + 1}" aria-label="Player ${i + 1}">`).join("")}</div>
     <div style="${box(28, 388, 250, 92)}line-height:1.25"><b id="ready" style="font-size:22px">${plural(ready, "song")} ready</b><br><span style="font-size:17px">${songsText}</span></div>
     <button id="song-pool" style="${box(290, 392, 128, 62)}font-size:18px">Song pool</button>
-    <button id="explicit" aria-pressed="${setup.explicit}" class="${setup.explicit ? "ink" : ""}" style="${box(28, 490, 390, 58)}font-size:19px">Explicit songs: ${setup.explicit ? "on" : "off"}</button>
+    <button id="explicit" aria-pressed="${setup.explicit}" class="${setup.explicit ? "ink" : ""}" style="${box(28, 490, 390, 58)}font-size:19px">Explicit songs: ${setup.explicit ? "on" : "off"}${leftOut ? `<br><span style="font-size:15px">${leftOut.toLocaleString("en-US")} left out</span>` : ""}</button>
     <p id="problem" role="alert" style="${box(28, 556, 390, 48)}font-size:17px">${esc(problem)}</p>
     ${game ? `<button id="continue" class="ink big" style="${box(28, 608, 390, 78)}">Continue the game</button>
       <button id="start" class="big" style="${box(28, 696, 190, 56)}font-size:19px" ${ready ? "" : "disabled"}>New game</button>`
@@ -134,7 +202,7 @@ function setupScreen(problem = "") {
     main.querySelector(`[data-key="${key}"][data-step="${step}"]`).focus();
   });
   on("explicit", () => { setup.explicit = !setup.explicit; setupScreen(); });
-  on("song-pool", () => poolScreen());
+  on("song-pool", () => poolHomeScreen());
   on("start", () => askThenStart(false));
   if (pool.testPack) on("start-test", () => askThenStart(true));
   if (game) on("continue", () => { holdStill(); resume(); });
@@ -143,10 +211,10 @@ function setupScreen(problem = "") {
 function askThenStart(test) {
   const start = () => {
     if (dialog.open) dialog.close();
-    if (!startGame(test)) setupScreen("There aren't enough songs for this many players. Load more in Song pool, or turn explicit songs on.");
+    if (!startGame(test)) setupScreen("There aren't enough songs for this many players. Load more in Song pool, loosen your filters, or turn explicit songs on.");
   };
   const checkGame = () => {
-    if (!game || winner()) return start();
+    if (!game || game.screen === "win") return start();
     openDialog(`<h1>End the game you're in?</h1><p>Its cards will be gone. The songs you heard still never come back.</p>
       <button id="end-yes" class="ink wide">End it and start a new one</button><button id="end-no" class="wide">Keep it</button>`,
     { "end-yes": start, "end-no": () => dialog.close() });
@@ -154,7 +222,7 @@ function askThenStart(test) {
   if (load("agreed")) return checkGame();
   openDialog(`<h1>Songs play through YouTube</h1>
     <p>To play, you agree to the <a href="https://www.youtube.com/t/terms">YouTube Terms of Service</a>. YouTube handles your data as the <a href="https://policies.google.com/privacy">Google Privacy Policy</a> says.</p>
-    <p>Hitfinity keeps names, cards and heard songs on this phone. They leave it only when you send a file to your Mac.</p>
+    <p>Hitfinity keeps names, results and heard songs on this phone. They leave it only when you send a file to your Mac.</p>
     <button id="agree" class="ink wide">I agree</button><button id="not-now" class="wide">Not now</button>`, {
     agree: () => { localStorage.setItem("agreed", JSON.stringify(new Date().toISOString())); checkGame(); },
     "not-now": () => dialog.close(),
@@ -175,12 +243,21 @@ function firstScreen() {
 
 // ---------- the DJ plays ----------
 
+const isLastChance = () => mostCards() >= game.target && active().cards.length < mostCards();
+
+function situation() {
+  if (isLastChance()) return `Last chance. ${esc(active().name)} needs this song to tie.`;
+  if (game.extra) return `Extra innings, round ${game.extra}. ${esc(active().name)} is up, tied at ${mostCards()}.`;
+  return "";
+}
+
 function djScreen() {
   const name = esc(dj().name);
   const guesser = esc(active().name);
   stage("dj", `
-    <p style="${box(28, 34, 795, 34)}font-size:24px">${guesser}'s turn. ${standing(active())}.</p>
-    <h1 style="${box(28, 84, 795, 170)}font-size:64px;line-height:1.08">Turn the phone<br>to ${name}</h1>
+    ${situation() ? `<p id="situation" class="ink" style="${box(28, 26, 795, 44)}font-size:20px;border-radius:14px;padding:0 16px;display:flex;align-items:center">${situation()}</p>`
+      : `<p style="${box(28, 34, 795, 34)}font-size:24px">${guesser}'s turn. ${standing(active())}.</p>`}
+    <h1 style="${box(28, 84, 795, 170)}font-size:${name.length > 8 ? 52 : 64}px;line-height:1.08">Turn the phone<br>to ${name}</h1>
     ${game.message ? `<p role="alert" style="${box(28, 240, 795, 62)}font-size:20px;background:var(--paper);border-radius:16px;padding:6px 16px;display:grid;align-items:center">${esc(game.message)}</p>` : ""}
     <svg style="${box(28, 312, 220, 150)}" viewBox="0 0 220 150" fill="none" stroke="#17131a" stroke-width="15" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 112C44 38 150 18 192 92M196 44l-4 50-48-14"/></svg>
     <p style="${box(272, 330, 540, 110)}font-size:23px;line-height:1.35">${guesser}, keep holding it, but face the screen toward ${name}. No peeking.</p>
@@ -227,7 +304,8 @@ function gapLabel(cards, gap) {
 }
 
 function queue() {
-  const order = Array.from({ length: count() - 1 }, (_, i) => game.players[(game.active + 1 + i) % count()]);
+  const { contenders, active: now } = game;
+  const order = [...contenders.filter((i) => i > now), ...contenders.filter((i) => i < now)].map((i) => game.players[i]);
   return `<button id="queue" class="queue" aria-label="See the table"><span>Next</span>${order.map((player, i) =>
     `<span class="ellipsis ${i ? "" : "next"}">${esc(player.name)} ${player.cards.length}</span>`).join("")}</button>`;
 }
@@ -242,7 +320,7 @@ function placeScreen() {
       <button class="nudge" data-nudge="-1" aria-label="Earlier" style="left:126px">${arrow("M15 3 5 12l10 9")}</button>
       <button class="nudge" data-nudge="1" aria-label="Later" style="left:494px">${arrow("M7 3l10 9-10 9")}</button></div>
     <div id="arm"></div><div id="pivot"></div>
-    <div style="${box(24, 24, 250, 120)}"><h1 class="ellipsis" style="font-size:42px">${esc(name)}</h1><p style="font-size:20px;margin-top:6px;line-height:1.28">${plural(cards.length, "card")},<br>${toGo(active())} to go</p></div>
+    <div style="${box(24, 24, 250, 120)}"><h1 class="ellipsis" style="font-size:42px">${esc(name)}</h1><p style="font-size:20px;margin-top:6px;line-height:1.28">${plural(cards.length, "card")},<br>${isLastChance() ? "last chance" : game.extra ? "extra innings" : `${toGo(active())} to go`}</p></div>
     ${queue()}
     <button id="bad" style="${box(24, 584, 116, 58)}font-size:17px">Bad clip</button>
     <button id="again" class="big" style="${box(24, 652, 150, 124)}font-size:20px">Hear it again</button>
@@ -322,9 +400,11 @@ function aimNeedle() {
 // ---------- the reveal ----------
 
 function reveal() {
-  const card = cardOf(currentSong());
+  const song = currentSong();
+  const card = cardOf(song);
   game.result = Rules.judge(active().cards, game.gap, card.date);
   game.revealed = card;
+  game.turns.push(turnOf(song, game.active, game.result, new Date().toISOString()));
   game.sameYear = Rules.sameYear(active().cards, game.gap, card);
   if (game.result === "right") active().cards.splice(game.gap, 0, card);
   go("reveal");
@@ -360,20 +440,39 @@ function race(x, y, size) {
 function leaderText() {
   const most = Math.max(...game.players.map((player) => player.cards.length));
   const leaders = game.players.filter((player) => player.cards.length === most).map((player) => esc(player.name));
-  if (most >= game.target) return `${leaders[0]} is there!`;
+  if (most >= game.target) return leaders.length === 1 ? `${leaders[0]} has ${most}` : `${leaders.length === 2 ? leaders.join(" and ") : `${leaders.length} players`} are tied at ${most}`;
   const who = leaders.length > 2 ? `${leaders.length} tied in front` : leaders.length === 2 ? `${leaders.join(" and ")} lead` : `${leaders[0]} leads`;
   return `${who}, ${game.target - most} to go`;
 }
 
+// A headline and a line about where the game stands after this turn.
+function news() {
+  if (mostCards() < game.target) return [`First to ${game.target} wins`, leaderText()];
+  if (game.result === "unsettled") return [game.extra ? "Extra innings" : "Last chance", leaderText()];
+  const next = upNext();
+  if (next.winner !== undefined) return [`${esc(game.players[next.winner].name)} wins!`, "Nobody can catch up"];
+  const name = esc(game.players[next.active].name);
+  if (next.extra > game.extra) return [next.extra === 1 ? "Extra innings!" : "Still tied!", `${leaderText()}. Everyone tied gets one more turn.`];
+  return game.players[next.active].cards.length < mostCards() ? [`Last chance for ${name}`, `${leaderText()}. ${name} can still tie.`] : ["Extra innings", leaderText()];
+}
+
 function nextButton() {
-  if (winner()) return "See the winner";
-  return game.result === "unsettled" ? `${esc(active().name)} goes again` : `Pass the phone to ${esc(nextPlayer().name)}`;
+  if (game.result === "unsettled") return `${esc(active().name)} goes again`;
+  const next = upNext();
+  return next.winner === undefined ? `Pass the phone to ${esc(game.players[next.active].name)}` : "See the winner";
 }
 
 function advance() {
   holdStill();
-  if (winner()) return go("win");
-  if (game.result !== "unsettled") game.active = Rules.nextFor(game.active, count());
+  if (game.result !== "unsettled") {
+    const next = upNext();
+    if (next.winner === undefined) next.dj = game.active;
+    Object.assign(game, next);
+    if (next.winner !== undefined) {
+      keepResult();
+      return go("win");
+    }
+  }
   nextSong();
 }
 
@@ -396,6 +495,7 @@ function sameYearBox() {
 }
 
 function revealScreen() {
+  const [headline, detail] = news();
   const { title, artist, date } = game.revealed;
   const long = title.length + artist.length > 60;
   const tie = Boolean(game.sameYear);
@@ -408,8 +508,8 @@ function revealScreen() {
       <div id="artist" style="font-size:${long ? 21 : 27}px;margin-top:10px">${esc(artist)}</div></div>
     ${tie ? race(484, 20, 290) : race(424, 24, 410)}
     ${tie ? sameYearBox() : ""}
-    <div style="${tie ? box(424, 318, 410, 150) : box(424, 444, 410, 160)}text-align:center"><div class="u" style="font-size:25px">First to ${game.target} wins</div><div style="font-size:20px;margin-top:8px">${leaderText()}</div>
-      <button id="table" style="height:54px;margin-top:14px;font-size:18px;padding:0 24px">See the table</button></div>
+    <div style="${tie ? box(424, 318, 410, 150) : box(424, 444, 410, 160)}text-align:center"><div class="u" id="headline" style="font-size:${headline.length > 20 ? 20 : 25}px">${headline}</div><div id="detail" style="font-size:${detail.length > 40 ? 17 : 20}px;line-height:1.2;margin-top:6px">${detail}</div>
+      <button id="table" style="height:52px;margin-top:10px;font-size:18px;padding:0 24px">See the table</button></div>
     <button class="ink big" id="next" style="${tie ? box(28, 650, 795, 124) : box(28, 626, 795, 148)}font-size:32px">${nextButton()} &rarr;</button>`);
   on("next", advance);
   on("table", () => tableScreen(revealScreen));
@@ -424,7 +524,7 @@ function tableScreen(back) {
     <h1 style="${box(28, 28, 500, 50)}font-size:38px">The table</h1>
     <p style="${box(500, 34, 323, 40)}text-align:right;font-size:20px">First to ${game.target} wins</p>
     <div class="rows ${size}" style="${box(28, 88, 795, 600)}">${game.players.map(({ name, cards }, i) => `<div class="${i === game.active ? "active" : ""}">
-      <div class="who"><div class="ellipsis">${esc(name)}</div><small>${plural(cards.length, "card")}, ${Math.max(0, game.target - cards.length)} to go</small></div>
+      <div class="who"><div class="ellipsis">${esc(name)}</div><small>${standing({ cards })}</small></div>
       <div class="cards">${cards.map((card) => {
         const small = Rules.monthDay(card.date);
         const fresh = back === revealScreen && i === game.active && game.result === "right" && card.id === game.revealed.id;
@@ -439,10 +539,10 @@ function tableScreen(back) {
 // ---------- the end ----------
 
 function winScreen() {
-  const { name } = winner();
+  const { name } = game.players[game.winner];
   stage("win", `
     <h1 style="${box(28, 30, 795, 80)}font-size:${name.length > 8 ? 40 : name.length > 6 ? 52 : 66}px;text-align:center">${esc(name)} wins!</h1>
-    <p style="${box(28, 116, 795, 30)}text-align:center;font-size:21px">First to ${game.target}</p>
+    <p style="${box(28, 116, 795, 30)}text-align:center;font-size:21px">First to ${game.target}${game.extra ? `, after ${plural(game.extra, "extra inning")}` : ""}</p>
     ${race(170, 158, 510)}
     <button id="new" class="ink big" style="${box(228, 682, 395, 94)}">New game</button>
     <button id="table" style="${box(28, 712, 170, 64)}">See the table</button>`);
@@ -460,11 +560,11 @@ function outScreen() {
   if (game.test) return testOverScreen();
   stage("out", `
     <h1 style="${box(28, 60, 795, 170)}font-size:54px">No new songs left</h1>
-    <p style="${box(28, 220, 795, 160)}font-size:24px;line-height:1.4">Every song that fits this game has been heard, and songs never repeat. The game is saved. Load more songs, then carry on from here.</p>
+    <p style="${box(28, 220, 795, 160)}font-size:24px;line-height:1.4">Every other song has been heard, is filtered out, or is from an album already in this game. Songs never repeat. The game is saved. Load more songs, then carry on from here.</p>
     <button id="song-pool" class="ink big" style="${box(28, 420, 795, 120)}">Song pool</button>
     <button id="carry-on" class="big" style="${box(28, 560, 390, 100)}">Carry on</button>
     <button id="table" class="big" style="${box(433, 560, 390, 100)}">See the table</button>`);
-  on("song-pool", () => poolScreen());
+  on("song-pool", () => poolHomeScreen());
   on("carry-on", () => nextSong());
   on("table", () => tableScreen(outScreen));
 }
@@ -491,4 +591,15 @@ function resume() {
 
 document.addEventListener("visibilitychange", () => { if (!document.hidden && game) keepAwake(); });
 navigator.serviceWorker?.register("sw.js");
+if (game) { // A game saved by an older version of the app.
+  game.contenders ??= game.players.map((_, i) => i);
+  game.extra ??= 0;
+  game.artists ??= game.players.flatMap((player) => player.cards.map(artistKey));
+  game.albums ??= [];
+  game.turns ??= rebuildTurns();
+  if (game.screen === "win") {
+    game.winner ??= game.players.findIndex((player) => player.cards.length >= game.target);
+    keepResult();
+  }
+}
 resume();

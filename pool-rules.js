@@ -37,6 +37,9 @@ const PoolRules = (() => {
     return words.join(" ");
   }
 
+  // "A feat. B" and "A & B" both count as A, so a guest never makes it look like another artist.
+  const leadArtist = (name) => plain(name.split(/\s*[,;&+(]\s*|\s+(?:feat\.?|ft\.?|featuring|with|and|x|vs\.?)\s+/i)[0]) || plain(name) || name;
+
   const withoutMusic = (words) => words.replace(/ (music|songs)$/, "");
   const lookUp = (words) => (Object.hasOwn(GENRE_WORDS, words) ? GENRE_WORDS[words] : null);
   const genreNamed = (text) => lookUp(plain(text)) ?? lookUp(withoutMusic(plain(text)));
@@ -82,19 +85,11 @@ const PoolRules = (() => {
   // Songs a game may use right now.
   const playable = (songs, settings, heardIds) => songs.filter((song) => !heardIds.has(song.id) && !isBanned(song, settings));
 
-  // The numbers on screen. A ban on an artist, song or style leaves them alone, because a drop
-  // would tell Steve that it was in the pool. Test songs aren't secret, so there it shows.
+  // How many unheard songs the filters leave, for warning that a game may run short. The number itself is never
+  // shown, because a drop tells what was in the pool. Bans on an artist, song or style are left out for the same reason.
   function count(songs, settings, heardIds, test) {
     const leftOut = test ? isBanned : isSwitchedOff;
-    const ready = songs.filter((song) => !heardIds.has(song.id) && !leftOut(song, settings));
-    const tally = (names, has) => Object.fromEntries(names.map((name) => [name, ready.filter((song) => has(song, name)).length]));
-    return {
-      ready: ready.length,
-      goal: settings.unheard_goal,
-      decades: tally(DECADES, (song, decade) => decadeOf(song) === decade),
-      genres: tally(Object.keys(GENRES), (song, genre) => (song.tags?.genres ?? []).includes(genre)),
-      familiarity: tally(Object.keys(FAMILIARITY), (song, kind) => song.tags?.familiarity === kind),
-    };
+    return songs.filter((song) => !heardIds.has(song.id) && !leftOut(song, settings)).length;
   }
 
   // ---------- changes, sent to the Mac later ----------
@@ -294,7 +289,7 @@ const PoolRules = (() => {
   }
 
   return {
-    DECADES, GENRES, FAMILIARITY, MOST, DECADE_AMOUNTS, DEFAULTS, genreNamed, matches, isBanned, playable, count,
+    DECADES, GENRES, FAMILIARITY, MOST, DECADE_AMOUNTS, DEFAULTS, genreNamed, leadArtist, matches, isBanned, playable, count,
     playlistId, applyChange, recordChange, mergeSettings, readSong, writeSong, readSongsFile, songsIn, understand, readBack,
   };
 })();
