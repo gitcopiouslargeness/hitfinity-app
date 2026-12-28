@@ -198,7 +198,7 @@ const PoolRules = (() => {
       if (!played.every((song) => song.id && song.title && song.artist)) return { problem: "That songs file is damaged. Make a new one on the Mac." };
       return { pack: { made_at: file.made_at, test, songs: file.songs }, settings: s, played };
     } catch {
-      return { problem: "That file can't be read. Pick the hitfinity-songs file from the Mac." };
+      return { problem: "That file can't be read. Pick the newest file from the Mac whose name starts with hitfinity-songs." };
     }
   }
 

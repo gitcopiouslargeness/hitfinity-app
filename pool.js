@@ -253,11 +253,20 @@ function listDialog(key, message = "") {
 
 // ---------- swapping files with the Mac ----------
 
+const madeAt = ({ made_at }) => new Date(made_at).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" });
+
+// Such as "hitfinity-phone 2026-12-27 10.38 PM.txt", in the phone's own time. Android and the Mac don't take ":" in a name.
+function phoneFileName(now = new Date()) {
+  const two = (n) => String(n).padStart(2, "0");
+  const day = `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
+  return `hitfinity-phone ${day} ${now.getHours() % 12 || 12}.${two(now.getMinutes())} ${now.getHours() < 12 ? "AM" : "PM"}.txt`;
+}
+
 function swapDialog(message = "") {
   const waiting = unsent();
   const { pack } = pool;
   const loaded = pack
-    ? `Last loaded: ${plural(pack.songs.length, pack.test ? "test song" : "song")}, made ${new Date(pack.made_at).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })}.`
+    ? `Last loaded: ${plural(pack.songs.length, pack.test ? "test song" : "song")}, made ${madeAt(pack)}.`
     : "No songs loaded yet.";
   openDialog(`
     <h1>Swap with Mac</h1>
@@ -285,8 +294,8 @@ async function sendToMac() {
     format: 1, kind: "phone", made_at: new Date().toISOString(),
     changes: pool.changes, heard: load("heard") ?? [], flags: load("flags") ?? [], games: load("games") ?? [], labels: load("labels") ?? [],
   });
-  const file = new File([content], "hitfinity-phone.txt", { type: "text/plain" });
-  let message = "Sent. Changes stay on this phone until the Mac confirms them.";
+  const file = new File([content], phoneFileName(), { type: "text/plain" });
+  let message = `Sent as "${file.name}". Changes stay on this phone until the Mac confirms them.`;
   if (navigator.canShare?.({ files: [file] })) {
     try {
       await navigator.share({ files: [file] });
@@ -299,7 +308,7 @@ async function sendToMac() {
     link.download = file.name;
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
-    message = "Saved hitfinity-phone.txt in Downloads. Move it to the Mac.";
+    message = `Saved "${file.name}" in Downloads. Move it to the Mac.`;
   }
   pool.sentThrough = through;
   savePool();
@@ -312,7 +321,7 @@ function loadSongs(text) {
   if (problem) return problem;
   if (!pack.test) keepTitles(played);
   if (pool.pack && pool.pack.test === pack.test && Date.parse(pack.made_at) < Date.parse(pool.pack.made_at)) {
-    return "That file is older than the songs already here, so nothing changed.";
+    return `That file is older, made ${madeAt(pack)}. The songs here were made ${madeAt(pool.pack)}, so nothing changed.`;
   }
   try {
     if (pack.test) keepTestPack(pack);
@@ -326,5 +335,5 @@ function loadSongs(text) {
   Object.assign(pool, PoolRules.mergeSettings(settings, pool.changes));
   savePool();
   navigator.storage?.persist?.(); // Asks the phone not to clear the songs when space runs low.
-  return `Loaded. ${plural(loadedCount(), "song")} ready.`;
+  return `Loaded the file made ${madeAt(pack)}. ${plural(loadedCount(), "song")} ready.`;
 }
