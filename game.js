@@ -668,4 +668,5 @@ if (game) { // A game saved by an older version of the app.
     keepResult();
   }
 }
-if (!showArrived()) resume();
+const cameBack = backFromLeaderboard();
+if (!showArrived()) cameBack ? homeScreen() : resume();

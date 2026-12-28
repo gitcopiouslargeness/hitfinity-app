@@ -20,6 +20,8 @@ const dayOf = (day) => new Date(`${day}T12:00:00`).toLocaleDateString("en-US", {
 const place = (n) => `${n}${n % 100 > 10 && n % 100 < 14 ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const seconds = (ms) => plural(Math.max(1, Math.round(ms / 1000)), "second");
+// Only when this page was opened from the game on the phone, never for someone with the link.
+const toGame = () => (sessionStorage.getItem("leaderboard") ? '<button class="back" data-game-app>Back to the game</button>' : "");
 const nameButton = (player) => `<button class="name px" data-player="${esc(player.key)}" style="color:${colorOf(player)}">${up(player)}</button>`;
 
 // ---------- reading the mailbox ----------
@@ -128,7 +130,7 @@ function gamesBand() {
 }
 
 function boardView() {
-  main.innerHTML = `<header class="band clay"><div class="brand">Hitfinity</div><h1>Leaderboard</h1></header><div class="stripes"></div>
+  main.innerHTML = `<header class="band clay">${toGame()}<div class="brand">Hitfinity</div><h1>Leaderboard</h1></header><div class="stripes"></div>
     ${rankTable()}${stepsBand()}${titlesBand()}${decadesBand()}${gamesBand()}`;
 }
 
@@ -205,7 +207,7 @@ function go(view) {
 }
 
 function messageView(title, text, again = true) {
-  main.innerHTML = `<section class="band clay message"><div class="brand">Hitfinity</div><h1>${title}</h1><p>${esc(text)}</p>${again ? '<button class="button" id="again">Try again</button>' : ""}</section>`;
+  main.innerHTML = `<section class="band clay message">${toGame()}<div class="brand">Hitfinity</div><h1>${title}</h1><p>${esc(text)}</p>${again ? '<button class="button" id="again">Try again</button>' : ""}</section>`;
   document.getElementById("again")?.addEventListener("click", load);
 }
 
@@ -233,6 +235,7 @@ main.addEventListener("click", ({ target }) => {
   if (!button) return;
   if (button.dataset.player !== undefined) go({ player: button.dataset.player });
   if (button.dataset.game !== undefined) go({ game: Number(button.dataset.game) });
+  if (button.dataset.gameApp !== undefined) location.replace("./");
   if (button.dataset.back !== undefined) {
     history.replaceState(null, "");
     showView();

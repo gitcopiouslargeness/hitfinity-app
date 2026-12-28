@@ -6,12 +6,13 @@
 
 const mailbox = {
   link: load("mailboxLink"), // { host, secret }, once the phone is connected.
-  state: load("mailboxState") ?? {}, // sent: a fingerprint, sentAt, readAt: which file the Mac has read, seen: the last songs version, problem
+  state: load("mailboxState") ?? {}, // sent: a fingerprint, sentAt, readAt: which file the Mac has read, seen: the last songs version, leaderboard: the key to its page, problem
   busy: false,
   timer: null,
 };
 const MAILBOX_NONCE = 12; // The first bytes of each file. They are never used twice, so they also serve as its version.
 const MAILBOX_EVERY = 2 * 60_000; // While the app is open and no game is going.
+const BOARD_KEY = /^[\w-]{43}@[a-z0-9-]+(\.[a-z0-9-]+)+$/; // The Mac sends it only while the leaderboard is on.
 const PAUSED_GAME_MS = 12 * 3600_000; // A game left alone this long no longer holds new songs back.
 
 function saveMailbox() {
@@ -80,7 +81,9 @@ async function sendByMailbox() {
 }
 
 async function receiveByMailbox() {
-  const response = await askMailbox(`songs?not=${mailbox.state.seen ?? ""}`);
+  // Builds before 24 passed over the leaderboard's key, so the same file is read once more.
+  const seen = mailbox.state.leaderboard === undefined ? "" : mailbox.state.seen ?? "";
+  const response = await askMailbox(`songs?not=${seen}`);
   if (response.status !== 200) return;
   const bytes = new Uint8Array(await response.arrayBuffer());
   let text;
@@ -96,7 +99,9 @@ async function receiveByMailbox() {
   const newest = Date.parse(pool.pack?.made_at);
   if (!(newest >= Date.parse(pack.made_at))) throw new Error(message); // Such as no space left.
   mailbox.state.seen = hexOf(bytes.slice(0, MAILBOX_NONCE));
-  mailbox.state.readAt = JSON.parse(text).phone_read ?? null;
+  const { phone_read, leaderboard } = JSON.parse(text);
+  mailbox.state.readAt = phone_read ?? null;
+  mailbox.state.leaderboard = BOARD_KEY.test(leaderboard) ? leaderboard : null;
 }
 
 async function syncMailbox() {
@@ -126,6 +131,7 @@ function showSwapped() {
   }
   if (document.activeElement?.matches("input, textarea, select")) return;
   const { screen } = document.body.dataset;
+  if (screen === "home" && !opening.running && Boolean(mailbox.state.leaderboard) !== Boolean(document.getElementById("leaderboard"))) homeScreen();
   if (screen === "setup") setupScreen(document.getElementById("problem").textContent);
   if (screen === "pool-home") poolHomeScreen();
 }

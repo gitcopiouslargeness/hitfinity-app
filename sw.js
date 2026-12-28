@@ -2,8 +2,8 @@
 // Keeps one whole build of the app on the phone and opens it from there, also without a connection. A new build is
 // downloaded beside it and waits until update.js says it may take over, so old and new files never mix.
 // A file that isn't in FILES doesn't work offline. Never touches requests to YouTube or the mailbox.
-const CACHE = "hitfinity-23";
-const FILES = ["./", "rules.js?v=23", "pool-rules.js?v=23", "app.js?v=23", "sounds.js?v=23", "player.js?v=23", "pool.js?v=23", "labels.js?v=23", "mailbox.js?v=23", "wheel.js?v=23", "home.js?v=23", "update.js?v=23", "game.js?v=23", "game.css?v=23", "pool.css?v=23",
+const CACHE = "hitfinity-24";
+const FILES = ["./", "rules.js?v=24", "pool-rules.js?v=24", "app.js?v=24", "sounds.js?v=24", "player.js?v=24", "pool.js?v=24", "labels.js?v=24", "mailbox.js?v=24", "wheel.js?v=24", "home.js?v=24", "update.js?v=24", "game.js?v=24", "game.css?v=24", "pool.css?v=24",
   "fonts/dm-sans.woff2", "fonts/unbounded.woff2", "manifest.webmanifest", "logo.svg", "logo-192.png", "logo-512.png"];
 
 const BUILD = CACHE.split("-")[1];

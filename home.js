@@ -122,6 +122,20 @@ function champion() {
   return winner ? `Reigning champ: <b>${esc(winner.name)}, ${plural(winner.cards.length, "card")}</b>` : "";
 }
 
+// The leaderboard is a page of its own. Its key comes from the Mac and is only on this phone, never in this public code.
+function openLeaderboard() {
+  if (!navigator.onLine) return homeScreen({ note: "The leaderboard needs an internet connection." });
+  sessionStorage.setItem("leaderboard", "open"); // Tells that page to offer a way back, and this one to skip the opening.
+  location.href = `board.html#board=${mailbox.state.leaderboard}`;
+}
+
+function backFromLeaderboard() {
+  const back = sessionStorage.getItem("leaderboard") !== null;
+  sessionStorage.removeItem("leaderboard");
+  return back;
+}
+window.addEventListener("pageshow", ({ persisted }) => { if (persisted) backFromLeaderboard(); }); // The phone kept this page as it was.
+
 function homeScreen({ note = "", opens = false } = {}) {
   const paused = game && game.screen !== "win";
   stage("home", `${RECORD}
@@ -130,7 +144,9 @@ function homeScreen({ note = "", opens = false } = {}) {
     ${paused ? `<button id="continue" class="ink big rise" style="${box(28, 504, 540, 168)}font-size:50px">Continue<small style="font-size:22px">${esc(active().name)}'s turn, first to ${game.target}</small></button>
       <button id="new-game" class="big rise" style="${box(583, 504, 240, 168)}">New game</button>`
     : `<button id="new-game" class="ink big rise" style="${box(28, 504, 795, 168)}font-size:58px">New game</button>`}
-    <button id="song-pool" class="rise" style="${box(28, 688, 795, 82)}font-size:25px">Song pool</button>`);
+    ${mailbox.state.leaderboard ? `<button id="leaderboard" class="rise" style="${box(28, 688, 390, 82)}font-size:25px">Leaderboard</button>` : ""}
+    <button id="song-pool" class="rise" style="${mailbox.state.leaderboard ? box(433, 688, 390, 82) : box(28, 688, 795, 82)}font-size:25px">Song pool</button>`);
+  if (mailbox.state.leaderboard) on("leaderboard", openLeaderboard);
   if (paused) on("continue", () => { holdStill(); resume(); });
   on("new-game", () => setupScreen());
   on("song-pool", () => poolHomeScreen());
