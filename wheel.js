@@ -1,7 +1,8 @@
 "use strict";
 
-// How each player gets a starting card: the record turns into a roulette wheel, and the ball lands on a year.
-// The card is January 1 of that year. It isn't a song, so it uses none up and gives nothing away.
+// The record turns into a roulette wheel, and the ball lands on a year. It has two uses:
+// - Each player's starting card is January 1 of the year it lands on. That isn't a song, so it uses none up and gives nothing away.
+// - When a guesser runs out of time, the ball guesses for them.
 
 const SPIN_MS = 5500;
 const WHEEL_R = 336; // As large as the record that songs are placed on.
@@ -11,13 +12,15 @@ const isStart = (card) => card.id.startsWith(START_ID);
 
 // Every year of the decades that aren't set to None, up to this one.
 function wheelYears() {
-  const decades = PoolRules.DECADES.filter((decade) => pool.settings.decades[decade] > 0);
-  return decades.flatMap((decade) => Array.from({ length: 10 }, (_, i) => parseInt(decade, 10) + i)).filter((year) => year <= new Date().getFullYear());
+  const on = PoolRules.DECADES.filter((decade) => pool.settings.decades[decade] > 0);
+  return (on.length ? on : PoolRules.DECADES).flatMap((decade) => Array.from({ length: 10 }, (_, i) => parseInt(decade, 10) + i)).filter((year) => year <= new Date().getFullYear());
 }
 
+const randomBelow = (n) => Math.floor(Math.random() * n);
+const randomYear = () => game.years[randomBelow(game.years.length)];
+
 function giveStart(i) {
-  const { years } = game;
-  const year = years[Math.floor(Math.random() * years.length)];
+  const year = randomYear();
   game.players[i].cards = [{ id: `${START_ID}${i}`, date: `${year}-01-01`, title: "", artist: "" }];
 }
 
@@ -36,22 +39,26 @@ function wheelSvg(years) {
     <svg id="orbit" viewBox="-340 -340 680 680" aria-hidden="true"><circle id="ball" r="10" fill="#fff" stroke="#17131a" stroke-width="2"/></svg>`;
 }
 
-function spinScreen() {
-  const spun = game.spun ?? null; // Whose ball has landed, until the phone is passed on.
-  const i = spun ?? game.players.findIndex(({ cards }) => !cards.length);
-  const name = esc(game.players[i].name);
-  const last = game.players.every(({ cards }, n) => cards.length || n === i);
+function wheelStage(name, text, more) {
   stage("spin", `
     <div id="wheel-box">${wheelSvg(game.years)}<div id="hub"></div></div>
-    <div style="${box(24, 24, 260, 120)}"><h1 class="ellipsis" style="font-size:42px">${name}</h1><p id="spin-text" style="font-size:20px;margin-top:6px;line-height:1.28">spin for your<br>starting year</p></div>
+    <div style="${box(24, 24, 260, 120)}"><h1 class="ellipsis" style="font-size:42px">${esc(name)}</h1><p id="spin-text" style="font-size:20px;margin-top:6px;line-height:1.28">${text}</p></div>
+    ${more}`);
+}
+
+const SPIN_BUTTON = box(645, 652, 182, 124);
+
+function spinScreen() {
+  if (game.spun != null) return startLanded(game.spun); // Whose ball has landed, until the phone is passed on.
+  const i = game.players.findIndex(({ cards }) => !cards.length);
+  const last = i === count() - 1;
+  wheelStage(game.players[i].name, "spin for your<br>starting year", `
     ${last ? "" : `<button id="deal-rest" style="${box(24, 700, 150, 76)}font-size:17px">Skip the spins</button>`}
-    <button id="spin" class="ink big" style="${box(645, 652, 182, 124)}">Spin</button>`);
+    <button id="spin" class="ink big" style="${SPIN_BUTTON}">Spin</button>`);
   if (!last) on("deal-rest", () => {
     game.players.forEach(({ cards }, n) => { if (!cards.length) giveStart(n); });
-    game.spun = null;
     go("first");
   });
-  if (spun !== null) return landed(i, last);
   on("spin", () => {
     holdStill();
     giveStart(i);
@@ -59,33 +66,69 @@ function spinScreen() {
     save(); // Closing the app doesn't give another spin.
     document.getElementById("spin").disabled = true;
     document.getElementById("deal-rest")?.remove();
-    roll(i, last);
+    roll(startYear(i), () => startLanded(i));
   });
 }
 
-const pocketAngle = (i) => {
-  const { years } = game;
-  return (years.indexOf(Number(Rules.yearOf(game.players[i].cards[0].date))) * 360) / years.length;
-};
+const startYear = (i) => Number(Rules.yearOf(game.players[i].cards[0].date));
 
-function roll(i, last) {
+function startLanded(i) {
+  const next = game.players[i + 1];
+  const year = startYear(i);
+  wheelStage(game.players[i].name, `${year} is your<br>starting year`, `
+    ${next ? `<div id="hand-over" class="corner" style="${box(24, 690, 210, 86)}"><span>Hand the phone to</span><div class="u ellipsis">${esc(next.name)}</div></div>` : ""}
+    <button id="spin-next" class="ink big" style="${SPIN_BUTTON}">${next ? `My spin<small class="ellipsis">I'm ${esc(next.name)}</small>` : "Start<small>see everyone's year</small>"}</button>`);
+  rest(year, Rules.monthDay(game.players[i].cards[0].date));
+  on("spin-next", () => {
+    game.spun = null;
+    go(next ? "spin" : "first");
+  });
+}
+
+// Time ran out, so the ball guesses. Its year is random and has nothing to do with the song.
+function ballGuesses() {
+  game.years ??= wheelYears(); // A game from before the wheel.
+  const year = randomYear();
+  const years = active().cards.map((card) => Number(Rules.yearOf(card.date)));
+  const same = years.filter((y) => y === year).length;
+  game.ball = year;
+  game.gap = years.filter((y) => y < year).length + randomBelow(same + 1); // Any side of cards from the same year.
+  game.screen = "ball";
+  save(); // Closing the app doesn't give another spin, or more time.
+  wheelStage(active().name, "Time's up. The<br>ball guesses.", "");
+  roll(year, ballScreen);
+}
+
+function ballScreen() {
+  const { cards } = active();
+  const before = cards[game.gap - 1];
+  const after = cards[game.gap];
+  const day = ({ date }) => `${Rules.monthDay(date)}, ${Rules.yearOf(date)}`;
+  wheelStage(active().name, `The ball<br>says ${game.ball}`, `<button id="ball-answer" class="ink big" style="${SPIN_BUTTON}">See the answer</button>`);
+  rest(game.ball, [before && `after ${day(before)}`, after && `before ${day(after)}`].filter(Boolean).join("<br>"));
+  on("ball-answer", () => reveal());
+}
+
+const pocketAngle = (year) => (game.years.indexOf(year) * 360) / game.years.length;
+
+function roll(year, landed) {
   const ms = matchMedia("(prefers-reduced-motion: reduce)").matches ? 1 : SPIN_MS;
-  const box = document.getElementById("wheel-box");
   const orbit = document.getElementById("orbit");
-  box.classList.add("roulette");
+  document.getElementById("wheel-box").getBoundingClientRect(); // Drawn as a record first, so that it changes shape.
+  document.getElementById("wheel-box").classList.add("roulette");
   orbit.style.display = "block";
   rattle(ms / 1000);
   // The wheel and the ball turn opposite ways, and the year ends up at the top.
-  document.getElementById("wheel").animate([{ transform: "rotate(0)" }, { transform: `rotate(${1080 - pocketAngle(i)}deg)` }], { duration: ms, easing: "cubic-bezier(.2,.6,.25,1)", fill: "forwards" });
+  const slowing = { duration: ms, easing: "cubic-bezier(.2,.6,.25,1)", fill: "forwards" };
+  document.getElementById("wheel").animate([{ transform: "rotate(0)" }, { transform: `rotate(${1080 - pocketAngle(year)}deg)` }], slowing);
   document.getElementById("ball").animate([
     { transform: "translateY(-318px)" }, { transform: "translateY(-318px)", offset: 0.6 }, { transform: "translateY(-215px)", offset: 0.72 },
     { transform: "translateY(-262px)", offset: 0.79 }, { transform: "translateY(-204px)", offset: 0.87 }, { transform: "translateY(-222px)", offset: 0.92 }, { transform: "translateY(-204px)" },
   ], { duration: ms, fill: "forwards" });
-  const turning = orbit.animate([{ transform: "rotate(0)" }, { transform: "rotate(-2520deg)" }], { duration: ms, easing: "cubic-bezier(.2,.6,.25,1)", fill: "forwards" });
-  turning.onfinish = () => {
+  orbit.animate([{ transform: "rotate(0)" }, { transform: "rotate(-2520deg)" }], slowing).onfinish = () => {
     if (!orbit.isConnected) return;
     playSound("chime");
-    landed(i, last);
+    landed();
   };
 }
 
@@ -96,24 +139,11 @@ function rattle(seconds) {
   for (let at = 0.3, gap = 0.07; at < seconds - 0.3; at += gap, gap *= 1.07) scheduleSound(audio, "click", audio.currentTime + at);
 }
 
-function landed(i, last) {
+// The ball at rest in its pocket, with the year in the middle.
+function rest(year, text) {
   document.getElementById("wheel-box").classList.add("roulette", "still");
-  const orbit = document.getElementById("orbit");
-  orbit.style.display = "block";
-  for (const id of ["wheel", "orbit", "ball"]) document.getElementById(id).getAnimations().forEach((animation) => animation.cancel());
-  document.getElementById("wheel").style.transform = `rotate(${-pocketAngle(i)}deg)`;
+  document.getElementById("orbit").style.display = "block";
+  document.getElementById("wheel").style.transform = `rotate(${-pocketAngle(year)}deg)`;
   document.getElementById("ball").style.transform = "translateY(-204px)";
-  const [card] = game.players[i].cards;
-  document.getElementById("hub").innerHTML = `<div class="u">${Rules.yearOf(card.date)}</div><span>${Rules.monthDay(card.date)}</span>`;
-  document.getElementById("spin-text").innerHTML = `${Rules.yearOf(card.date)} is your<br>starting year`;
-  const next = document.getElementById("spin");
-  const button = next.cloneNode(); // Without the old button's tap.
-  button.disabled = false;
-  button.id = "spin-next";
-  button.innerHTML = last ? "Start<small>see everyone's year</small>" : `Next<small class="ellipsis">${esc(game.players[i + 1].name)} spins</small>`;
-  next.replaceWith(button);
-  button.addEventListener("click", () => {
-    game.spun = null;
-    go(last ? "first" : "spin");
-  });
+  document.getElementById("hub").innerHTML = `<div class="u">${year}</div><span>${text}</span>`;
 }

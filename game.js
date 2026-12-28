@@ -129,7 +129,7 @@ function flagClip() {
 
 function nextSong(message = "") {
   const song = draw(active().cards);
-  Object.assign(game, { song: song && PoolRules.writeSong(song), gap: null, timeLeft: PLACE_MS, late: false, result: null, sameYear: null, message });
+  Object.assign(game, { song: song && PoolRules.writeSong(song), gap: null, timeLeft: PLACE_MS, ball: null, result: null, sameYear: null, message });
   go(song ? "dj" : "out");
 }
 
@@ -235,7 +235,7 @@ function firstScreen() {
     <p style="${box(28, 80, 795, 28)}font-size:20px">Copy yours onto a real card, with the month. It counts toward the ${game.target} you need.</p>
     <div class="rows ${count() > 8 ? "many" : ""}" style="${box(28, 118, 795, 540)}">${game.players.map(({ name, cards: [card] }) =>
       `<div><div class="who ellipsis">${esc(name)}</div><div class="first"><b>${Rules.yearOf(card.date)}<small>${Rules.monthDay(card.date)}</small></b><span>${isStart(card) ? "Starting card" : `${esc(card.title)}, ${esc(card.artist)}`}</span></div></div>`).join("")}</div>
-    <button id="next" class="ink big" style="${box(28, 676, 795, 98)}font-size:30px">Pass the phone to ${esc(active().name)}</button>`);
+    ${handOver(active().name, 676, 98)}`);
   on("next", () => { holdStill(); nextSong(); });
 }
 
@@ -258,7 +258,7 @@ function djScreen() {
       : `<p style="${box(28, 34, 795, 34)}font-size:24px">${guesser}'s turn. ${standing(active())}.</p>`}
     <div id="dont-look" style="${box(28, 82, 795, 304)}"><h1 style="font-size:86px;line-height:1.2">DON'T LOOK,</h1>
       <div class="u" style="font-size:${active().name.length > 8 ? 50 : 62}px">${guesser}!</div>
-      <div class="u" style="font-size:${dj().name.length > 8 ? 25 : 32}px;margin-top:22px">Turn the phone around to ${name}</div></div>
+      <div class="u" style="font-size:${dj().name.length > 8 ? 25 : 32}px;margin-top:22px">Turn the screen to face ${name}</div><p style="font-size:22px;margin-top:6px">Keep hold of the phone.</p></div>
     ${game.message ? `<p role="alert" style="${box(28, 398, 795, 52)}font-size:20px;background:var(--paper);border-radius:16px;padding:4px 16px;display:grid;align-items:center">${esc(game.message)}</p>` : ""}
     <button id="play" class="ink big" style="${game.message ? box(28, 462, 795, 244) : box(28, 402, 795, 304)}font-size:${dj().name.length > 8 ? 42 : 58}px">I'm ${name}. <br>Play it<small style="font-size:21px;margin-top:14px">Only ${name} should tap this. It shows the answer.</small></button>
     <button id="table" style="${box(28, 718, 190, 60)}">See the table</button>
@@ -419,7 +419,6 @@ function showClock() {
 }
 
 // Out of time counts as a wrong guess, wherever the needle is.
-const timeUp = () => reveal(true);
 
 // Runs only while the guesser can place the song or look at the table. It waits while the song plays again, on the main
 // menu, and while the app is closed or behind another one, and then goes on where it was.
@@ -434,7 +433,7 @@ setInterval(() => {
   game.timeLeft -= passed;
   const left = secondsLeft();
   if (left === before) return;
-  if (!left) return timeUp();
+  if (!left) return ballGuesses();
   save();
   showClock();
   if (left <= COUNTDOWN) playSound("tick");
@@ -442,22 +441,21 @@ setInterval(() => {
 
 // ---------- the reveal ----------
 
-function reveal(late = false) {
+function reveal() {
   const song = currentSong();
   const card = cardOf(song);
-  game.late = late;
-  game.result = late ? "wrong" : Rules.judge(active().cards, game.gap, card.date);
+  game.result = Rules.judge(active().cards, game.gap, card.date);
   game.revealed = card;
   game.turns.push(turnOf(song, game.active, game.result, new Date().toISOString()));
-  game.sameYear = late ? null : Rules.sameYear(active().cards, game.gap, card);
+  game.sameYear = Rules.sameYear(active().cards, game.gap, card);
   if (game.result === "right") active().cards.splice(game.gap, 0, card);
   playSound(game.result);
   go("reveal");
 }
 
 const RESULTS = {
-  right: (name) => `${name} keeps it!`,
-  wrong: () => `${game.late ? "Time's up." : "Wrong spot."} Nobody gets it.`,
+  right: (name) => (game.ball ? `Lucky spin for ${name}!` : `${name} keeps it!`),
+  wrong: () => `${game.ball ? "Unlucky spin." : "Wrong spot."} Nobody gets it.`,
   unsettled: () => "Too close to call. It's set aside.",
 };
 
@@ -501,10 +499,18 @@ function news() {
   return game.players[next.active].cards.length < mostCards() ? [`Last chance for ${name}`, `${leaderText()}. ${name} can still tie.`] : ["Extra innings", leaderText()];
 }
 
-function nextButton() {
-  if (game.result === "unsettled") return `${esc(active().name)} goes again`;
-  const next = upNext();
-  return next.winner === undefined ? `Pass the phone to ${esc(game.players[next.active].name)}` : "See the winner";
+// Who gets the phone, and a button for that player to tap once they hold it. No arrows or sides, because play can go
+// around the table either way.
+function handOver(name, y, height) {
+  const size = name.length > 8 ? 26 : 38;
+  return `<div id="hand-over" style="${box(28, y, 390, height)}"><span>Hand the phone to</span><div class="u" style="font-size:${size}px">${esc(name)}</div></div>
+    <button class="ink big" id="next" style="${box(430, y, 393, height)}font-size:${name.length > 8 ? 24 : 32}px">I'm ${esc(name)}. <br>Start my turn</button>`;
+}
+
+function nextStep(y, height) {
+  const next = game.result === "unsettled" ? null : upNext();
+  if (next && next.winner === undefined && next.active !== game.active) return handOver(game.players[next.active].name, y, height);
+  return `<button class="ink big" id="next" style="${box(28, y, 795, height)}font-size:32px">${next?.winner === undefined ? `${esc(active().name)} goes again` : "See the winner"}</button>`;
 }
 
 function advance() {
@@ -557,7 +563,7 @@ function revealScreen() {
     ${tie ? sameYearBox() : ""}
     <div style="${tie ? box(424, 318, 410, 150) : box(424, 444, 410, 160)}text-align:center"><div class="u" id="headline" style="font-size:${headline.length > 20 ? 20 : 25}px">${headline}</div><div id="detail" style="font-size:${detail.length > 40 ? 17 : 20}px;line-height:1.2;margin-top:6px">${detail}</div>
       <button id="table" style="height:52px;margin-top:10px;font-size:18px;padding:0 24px">See the table</button></div>
-    <button class="ink big" id="next" style="${tie ? box(28, 650, 795, 124) : box(28, 626, 795, 148)}font-size:32px">${nextButton()} &rarr;</button>`);
+    ${tie ? nextStep(650, 124) : nextStep(626, 148)}`);
   on("next", advance);
   on("table", () => tableScreen(revealScreen));
 }
@@ -630,7 +636,7 @@ function testOverScreen() {
   on("new", endGame);
 }
 
-const SCREENS = { spin: spinScreen, first: firstScreen, dj: djScreen, place: placeScreen, reveal: revealScreen, win: winScreen, out: outScreen };
+const SCREENS = { spin: spinScreen, first: firstScreen, dj: djScreen, place: placeScreen, ball: ballScreen, reveal: revealScreen, win: winScreen, out: outScreen };
 
 // The player is never a saved screen, so a clip that was cut off reopens on the screen that asks for the DJ.
 function resume() {
