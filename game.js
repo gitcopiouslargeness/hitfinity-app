@@ -51,8 +51,9 @@ function keepResult() {
   syncSoon();
 }
 
-const turnOf = (song, player, result, at) => ({
-  player, song: song.id, date: song.release_date, genres: song.tags?.genres ?? [], familiarity: song.tags?.familiarity ?? null, result, extra: game.extra, at,
+// The time it took to place the song and whether the ball guessed are null when they aren't known, as in older games.
+const turnOf = (song, player, result, at, { tookMs = null, ball = null } = {}) => ({
+  player, song: song.id, date: song.release_date, genres: song.tags?.genres ?? [], familiarity: song.tags?.familiarity ?? null, result, extra: game.extra, at, took_ms: tookMs, ball,
 });
 
 // Older versions kept no list of turns, but the order songs were dealt in and everyone's cards tell most of it.
@@ -447,7 +448,9 @@ function reveal() {
   const card = cardOf(song);
   game.result = Rules.judge(active().cards, game.gap, card.date);
   game.revealed = card;
-  game.turns.push(turnOf(song, game.active, game.result, new Date().toISOString()));
+  game.turns.push(turnOf(song, game.active, game.result, new Date().toISOString(), {
+    tookMs: Math.round(Math.min(PLACE_MS, PLACE_MS - Math.max(0, game.timeLeft))), ball: Boolean(game.ball),
+  }));
   game.sameYear = Rules.sameYear(active().cards, game.gap, card);
   if (game.result === "right") active().cards.splice(game.gap, 0, card);
   playSound(game.result);
