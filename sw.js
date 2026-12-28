@@ -2,8 +2,8 @@
 // Keeps one whole build of the app on the phone and opens it from there, also without a connection. A new build is
 // downloaded beside it and waits until update.js says it may take over, so old and new files never mix.
 // A file that isn't in FILES doesn't work offline. Never touches requests to YouTube or the mailbox.
-const CACHE = "hitfinity-22";
-const FILES = ["./", "rules.js?v=22", "pool-rules.js?v=22", "app.js?v=22", "sounds.js?v=22", "player.js?v=22", "pool.js?v=22", "labels.js?v=22", "mailbox.js?v=22", "wheel.js?v=22", "home.js?v=22", "update.js?v=22", "game.js?v=22", "game.css?v=22", "pool.css?v=22",
+const CACHE = "hitfinity-23";
+const FILES = ["./", "rules.js?v=23", "pool-rules.js?v=23", "app.js?v=23", "sounds.js?v=23", "player.js?v=23", "pool.js?v=23", "labels.js?v=23", "mailbox.js?v=23", "wheel.js?v=23", "home.js?v=23", "update.js?v=23", "game.js?v=23", "game.css?v=23", "pool.css?v=23",
   "fonts/dm-sans.woff2", "fonts/unbounded.woff2", "manifest.webmanifest", "logo.svg", "logo-192.png", "logo-512.png"];
 
 const BUILD = CACHE.split("-")[1];
@@ -32,6 +32,7 @@ self.addEventListener("fetch", (event) => {
   const { request } = event;
   if (request.method !== "GET" || new URL(request.url).origin !== location.origin) return;
   event.respondWith((async () => {
+    if (request.mode === "navigate" && new URL(request.url).pathname.endsWith("/board.html")) return fetch(request); // The leaderboard is a page of its own.
     const saved = await (await caches.open(CACHE)).match(request.mode === "navigate" ? "./" : request);
     return saved ?? fetch(request);
   })());
