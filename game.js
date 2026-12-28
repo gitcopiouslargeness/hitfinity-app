@@ -6,6 +6,8 @@ const LIMITS = { players: [2, 10], target: [3, 20] };
 const COLORS = ["#dd8660", "#e9b44c", "#8fc4bd", "#fff3dc", "#aebc6c", "#c690b4", "#86a5d6", "#c9503f", "#4f9a63", "#7f6bd1"];
 const setup = { names: [], players: 4, target: 10, ...load("setup"), explicit: false }; // Explicit starts off each time.
 setup.names = Array.from({ length: LIMITS.players[1] }, (_, i) => setup.names[i] ?? ""); // Setups saved before the limit was 10 hold 8 names.
+const PLACE_MS = 45_000; // To place a song, once it has played.
+const COUNTDOWN = 5; // The last seconds, shown large and ticked out loud.
 let game = load("game"); // The song being guessed stays encoded in here until it is revealed.
 
 
@@ -87,7 +89,7 @@ function artistKey(song) {
 }
 
 function draw(cards) {
-  // Starting cards, swapped songs and wrong guesses are all in game.used, so nothing comes up twice in a game.
+  // Swapped songs and wrong guesses are all in game.used, so nothing comes up twice in a game.
   const unused = songsFor(game).filter((s) => !game.used.includes(s.id) && !(s.releases ?? []).some((album) => game.albums.includes(album)));
   // An artist comes up again only when there is nobody else left.
   const newArtists = unused.filter((s) => !game.artists.includes(artistKey(s)));
@@ -127,26 +129,17 @@ function flagClip() {
 
 function nextSong(message = "") {
   const song = draw(active().cards);
-  Object.assign(game, { song: song && PoolRules.writeSong(song), gap: null, result: null, sameYear: null, message });
+  Object.assign(game, { song: song && PoolRules.writeSong(song), gap: null, timeLeft: PLACE_MS, late: false, result: null, sameYear: null, message });
   go(song ? "dj" : "out");
 }
 
 function startGame(test) {
   const names = setup.names.slice(0, setup.players).map((name, i) => name.trim() || `Player ${i + 1}`);
   const rules = { test, explicit: setup.explicit };
-  if (songsFor(rules).length <= names.length) return false;
-  game = { ...rules, target: setup.target, players: names.map((name) => ({ name, cards: [] })), active: 0, dj: null, contenders: names.map((_, i) => i), extra: 0, started_at: new Date().toISOString(), turns: [], used: [], artists: [], albums: [], song: null, gap: null, result: null, message: "" };
-  const first = game.players.map(() => draw([]));
-  if (first.includes(null)) {
-    game = null;
-    return false;
-  }
-  first.forEach((song, i) => {
-    markHeard(song);
-    game.players[i].cards.push(cardOf(song));
-  });
+  if (!songsFor(rules).length) return false;
+  game = { ...rules, target: setup.target, players: names.map((name) => ({ name, cards: [] })), years: wheelYears(), active: 0, dj: null, contenders: names.map((_, i) => i), extra: 0, started_at: new Date().toISOString(), turns: [], used: [], artists: [], albums: [], song: null, gap: null, result: null, message: "" };
   holdStill();
-  go("first");
+  go("spin");
   return true;
 }
 
@@ -238,10 +231,10 @@ function askThenStart(test) {
 
 function firstScreen() {
   stage("table", `
-    <h1 style="${box(28, 28, 795, 50)}font-size:38px">Everyone starts with one card</h1>
+    <h1 style="${box(28, 28, 795, 50)}font-size:38px">Everyone's starting year</h1>
     <p style="${box(28, 80, 795, 28)}font-size:20px">Copy yours onto a real card, with the month. It counts toward the ${game.target} you need.</p>
     <div class="rows ${count() > 8 ? "many" : ""}" style="${box(28, 118, 795, 540)}">${game.players.map(({ name, cards: [card] }) =>
-      `<div><div class="who ellipsis">${esc(name)}</div><div class="first"><b>${Rules.yearOf(card.date)}<small>${Rules.monthDay(card.date)}</small></b><span>${esc(card.title)}, ${esc(card.artist)}</span></div></div>`).join("")}</div>
+      `<div><div class="who ellipsis">${esc(name)}</div><div class="first"><b>${Rules.yearOf(card.date)}<small>${Rules.monthDay(card.date)}</small></b><span>${isStart(card) ? "Starting card" : `${esc(card.title)}, ${esc(card.artist)}`}</span></div></div>`).join("")}</div>
     <button id="next" class="ink big" style="${box(28, 676, 795, 98)}font-size:30px">Pass the phone to ${esc(active().name)}</button>`);
   on("next", () => { holdStill(); nextSong(); });
 }
@@ -336,18 +329,20 @@ function placeScreen() {
       <button class="nudge" data-nudge="1" aria-label="Later" style="left:494px">${arrow("M7 3l10 9-10 9")}</button></div>
     <div id="arm"></div><div id="pivot"></div>
     <div style="${box(24, 24, 250, 120)}"><h1 class="ellipsis" style="font-size:42px">${esc(name)}</h1><p style="font-size:20px;margin-top:6px;line-height:1.28">${plural(cards.length, "card")},<br>${isLastChance() ? "last chance" : game.extra ? "extra innings" : `${toGo(active())} to go`}</p></div>
+    <div id="clock" class="u" role="timer" aria-label="Seconds left"></div>
     ${queue()}
     <button id="bad" style="${box(24, 584, 116, 58)}font-size:17px;padding:4px;line-height:1.15" ${usedBadClip ? "disabled" : ""}>Bad clip<br><span style="font-size:14px">${usedBadClip ? "used" : "once a game"}</span></button>
     <button id="again" class="big" style="${box(24, 652, 150, 124)}font-size:20px">Hear it again</button>
     <button id="drop" class="ink big" style="${box(645, 652, 182, 124)}">Drop it<small>and see the answer</small></button>`);
   aimNeedle();
+  showClock();
   onAll("[data-nudge]", ({ dataset }) => {
     moveTo(game.gap === null ? Math.ceil(cards.length / 2) : game.gap + Number(dataset.nudge));
   });
   on("queue", () => tableScreen(placeScreen));
   on("again", () => { holdStill(); go("dj"); });
   on("bad", badClip);
-  on("drop", reveal);
+  on("drop", () => reveal());
 
   // Touch anywhere on the record and slide.
   const dial = document.getElementById("dial");
@@ -412,15 +407,49 @@ function aimNeedle() {
   document.getElementById("drop").disabled = gap === null;
 }
 
+// ---------- the clock ----------
+
+const secondsLeft = () => Math.max(0, Math.ceil((game.timeLeft ??= PLACE_MS) / 1000));
+
+function showClock() {
+  const clock = document.getElementById("clock");
+  if (!clock) return; // Someone is looking at the table.
+  clock.textContent = secondsLeft();
+  clock.classList.toggle("last", secondsLeft() <= COUNTDOWN);
+}
+
+// Out of time counts as a wrong guess, wherever the needle is.
+const timeUp = () => reveal(true);
+
+// Runs only while the guesser can place the song or look at the table. It waits while the song plays again, on the main
+// menu, and while the app is closed or behind another one, and then goes on where it was.
+let lastLook = null;
+setInterval(() => {
+  const now = performance.now();
+  const running = game?.screen === "place" && ["place", "table"].includes(document.body.dataset.screen) && !document.hidden;
+  const passed = running && lastLook !== null ? Math.min(now - lastLook, 1000) : 0; // Not the time the phone was asleep.
+  lastLook = running ? now : null;
+  if (!passed) return;
+  const before = secondsLeft();
+  game.timeLeft -= passed;
+  const left = secondsLeft();
+  if (left === before) return;
+  if (!left) return timeUp();
+  save();
+  showClock();
+  if (left <= COUNTDOWN) playSound("tick");
+}, 100);
+
 // ---------- the reveal ----------
 
-function reveal() {
+function reveal(late = false) {
   const song = currentSong();
   const card = cardOf(song);
-  game.result = Rules.judge(active().cards, game.gap, card.date);
+  game.late = late;
+  game.result = late ? "wrong" : Rules.judge(active().cards, game.gap, card.date);
   game.revealed = card;
   game.turns.push(turnOf(song, game.active, game.result, new Date().toISOString()));
-  game.sameYear = Rules.sameYear(active().cards, game.gap, card);
+  game.sameYear = late ? null : Rules.sameYear(active().cards, game.gap, card);
   if (game.result === "right") active().cards.splice(game.gap, 0, card);
   playSound(game.result);
   go("reveal");
@@ -428,7 +457,7 @@ function reveal() {
 
 const RESULTS = {
   right: (name) => `${name} keeps it!`,
-  wrong: () => "Wrong spot. Nobody gets it.",
+  wrong: () => `${game.late ? "Time's up." : "Wrong spot."} Nobody gets it.`,
   unsettled: () => "Too close to call. It's set aside.",
 };
 
@@ -507,7 +536,7 @@ function sameYearBox() {
   }[settledBy];
   const side = later.length ? "before" : "after";
   const verdict = game.result === "wrong" ? `This song came out ${side === "before" ? "first" : "later"}, so it belonged ${side} the other ${year} card.` : reason;
-  const chip = (card, label) => `<div class="${label ? "" : "new"}"><b>${Rules.monthDay(card.date) || "Month unknown"}, ${year}</b><span class="ellipsis">${label || "This song"}${label ? `: ${esc(card.title)}` : ""}</span></div>`;
+  const chip = (card, label) => `<div class="${label ? "" : "new"}"><b>${Rules.monthDay(card.date) || "Month unknown"}, ${year}</b><span class="ellipsis">${label || "This song"}${label && !isStart(card) ? `: ${esc(card.title)}` : ""}</span></div>`;
   return `<div id="same-year" style="${box(28, 476, 795, 158)}"><p><b>${earlier.length + later.length > 1 ? head.replace("Both", "All three") : head}</b> ${verdict}</p>
     <div class="order">${[...earlier.map((card) => chip(card, owner)), chip(game.revealed, ""), ...later.map((card) => chip(card, owner))].join(`<i>${settledBy ? "then" : "or"}</i>`)}</div></div>`;
 }
@@ -601,7 +630,7 @@ function testOverScreen() {
   on("new", endGame);
 }
 
-const SCREENS = { first: firstScreen, dj: djScreen, place: placeScreen, reveal: revealScreen, win: winScreen, out: outScreen };
+const SCREENS = { spin: spinScreen, first: firstScreen, dj: djScreen, place: placeScreen, reveal: revealScreen, win: winScreen, out: outScreen };
 
 // The player is never a saved screen, so a clip that was cut off reopens on the screen that asks for the DJ.
 function resume() {

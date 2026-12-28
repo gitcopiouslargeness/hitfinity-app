@@ -33,7 +33,7 @@ function playedLists() {
   };
   const lists = (load("games") ?? []).map(({ started_at, ended_at, players, turns }) => {
     const dealt = turns.map((turn) => turn.song);
-    const cards = players.flatMap((player) => player.cards.map((card) => card.id));
+    const cards = players.flatMap((player) => player.cards.filter((card) => !isStart(card)).map((card) => card.id));
     const when = new Date(started_at ?? ended_at).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" });
     return { name: `${when}, ${players.map((player) => player.name).join(", ")}`, ...read([...cards.filter((id) => !dealt.includes(id)), ...dealt]) };
   }).reverse();

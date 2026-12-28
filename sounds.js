@@ -18,6 +18,10 @@ const SOUNDS = {
   ],
   // Nobody wins or loses: the same note twice.
   unsettled: [[587, 0, 0.3, "sine", 0.45], [587, 0.3, 0.75, "sine", 0.45]],
+  // One of the last seconds: short, like a clock.
+  tick: [[1568, 0, 0.12, "triangle", 0.6]],
+  // The ball on the wheel.
+  click: [[2100, 0, 0.04, "triangle", 0.5]],
   // The winner.
   win: [
     [392, 0, 0.17, "triangle", 0.5], [523, 0.15, 0.17, "triangle", 0.5], [659, 0.3, 0.17, "triangle", 0.5],

@@ -109,7 +109,7 @@ const Rules = (() => {
     }).sort((a, b) => a - b);
     const usual = turns[Math.floor(GAMES / 2)];
     const long = turns[Math.floor(GAMES * 0.9)];
-    return { minutes: (usual * SECONDS_PER_SONG) / 60, songs: Math.ceil(((long + players) * SPARE) / 5) * 5 };
+    return { minutes: (usual * SECONDS_PER_SONG) / 60, songs: Math.ceil((long * SPARE) / 5) * 5 };
   }
 
   return { makeClip, compareDates, judge, djFor, afterTurn, yearOf, monthDay, sameYear, clipOf, canPlay, pick, estimate };
