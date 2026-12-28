@@ -206,6 +206,7 @@ function setupScreen(problem = "") {
   on("start", () => askThenStart(false));
   if (pool.testPack) on("start-test", () => askThenStart(true));
   if (game) on("continue", () => { holdStill(); resume(); });
+  offerUpdate();
 }
 
 function askThenStart(test) {
@@ -525,6 +526,7 @@ function advance() {
     Object.assign(game, next);
     if (next.winner !== undefined) {
       keepResult();
+      checkForUpdate(); // Downloaded now, it is ready once they leave the winner's screen.
       playSound("win");
       letSpeakerSleep();
       return go("win");
@@ -652,7 +654,6 @@ function resume() {
 }
 
 document.addEventListener("visibilitychange", () => { if (!document.hidden && game) keepAwake(); });
-navigator.serviceWorker?.register("sw.js");
 if (game) { // A game saved by an older version of the app.
   game.contenders ??= game.players.map((_, i) => i);
   game.extra ??= 0;
@@ -664,4 +665,4 @@ if (game) { // A game saved by an older version of the app.
     keepResult();
   }
 }
-resume();
+if (!showArrived()) resume();
