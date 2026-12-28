@@ -1,7 +1,7 @@
 "use strict";
 
 // Brings new builds in without closing the app. sw.js downloads a whole new build beside the old one, and this page picks
-// the moment to switch: only on the setup screen, and by itself only when no game is going. A paused game gets a button.
+// the moment to switch: only on the home and setup screens, and by itself only when no game is going. A paused game gets a button.
 
 const BUILD = Number(new URL(document.currentScript.src).searchParams.get("v"));
 const update = {
@@ -40,35 +40,40 @@ function watchWorker(worker) {
   });
 }
 
+const onMenu = () => ["home", "setup"].includes(document.body.dataset.screen);
+
 function mayRefresh() {
-  if (document.body.dataset.screen !== "setup" || document.hidden || dialog.open || mailbox.busy) return false;
+  if (!onMenu() || opening.running || document.hidden || dialog.open || mailbox.busy) return false;
   if (update.asked) return true;
   return !gameGoing() && update.build !== update.failed && !document.activeElement?.matches("input, textarea, select")
     && Date.now() - update.lastTouch > 3000; // Not under someone's finger.
 }
 
-// Called whenever the setup screen is drawn, and every second while a build waits.
+// Called whenever the home or setup screen is drawn, and every second while a build waits.
 function offerUpdate() {
   if (!update.build) return;
   if (mayRefresh()) {
     if (update.tookOver) return refreshPage();
     update.worker.postMessage("take over"); // The page refreshes once that is done.
-  } else if (document.body.dataset.screen === "setup" && game && !document.getElementById("update-now")) {
-    document.getElementById("stage").insertAdjacentHTML("beforeend", `<button id="update-now" style="${box(228, 696, 190, 56)}font-size:19px">Update now</button>`);
+  } else if (onMenu() && game && !document.getElementById("update-now")) {
+    const place = document.body.dataset.screen === "home" ? box(28, 24, 150, 56) : box(228, 696, 190, 56);
+    document.getElementById("stage").insertAdjacentHTML("beforeend", `<button id="update-now" style="${place}font-size:19px">Update now</button>`);
     on("update-now", () => { update.asked = true; offerUpdate(); });
   }
 }
 
 function refreshPage() {
-  sessionStorage.setItem("updating", JSON.stringify({ build: update.build, explicit: setup.explicit }));
+  sessionStorage.setItem("updating", JSON.stringify({ build: update.build, explicit: setup.explicit, screen: document.body.dataset.screen }));
   location.reload();
 }
 
-// After a refresh for a new build: the setup screen as it was, with the paused game still on it.
+// After a refresh for a new build: the same screen as before, with the paused game still on it, and no opening.
 function showArrived() {
   if (!update.arrived) return false;
   setup.explicit = update.arrived.explicit;
-  setupScreen(update.arrived.build === BUILD ? "Updated to the newest version." : "");
+  const note = update.arrived.build === BUILD ? "Updated to the newest version." : "";
+  if (update.arrived.screen === "home") homeScreen({ note });
+  else setupScreen(note);
   return true;
 }
 

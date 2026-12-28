@@ -167,6 +167,7 @@ function setupScreen(problem = "") {
   stage("setup", `
     <img src="logo.svg" alt="" style="${box(28, 10, 74, 74)}">
     <h1 style="${box(116, 22, 560, 60)}font-size:52px">Hitfinity</h1>
+    <button id="home" style="${box(713, 22, 110, 52)}font-size:19px">Home</button>
     <h2 style="${box(28, 100, 286, 26)}font-size:20px;margin:0">Who's playing, in turn order</h2>
     <button id="shuffle" style="${box(318, 90, 100, 44)}font-size:18px;padding:0">Shuffle</button>
     <div class="names ${setup.players > 8 ? "many" : ""}" style="${box(28, 140, 390, 226)}">${setup.names.slice(0, setup.players).map((name, i) =>
@@ -203,6 +204,7 @@ function setupScreen(problem = "") {
     document.getElementById("shuffle").focus();
   });
   on("explicit", () => { setup.explicit = !setup.explicit; setupScreen(); });
+  on("home", () => homeScreen());
   on("song-pool", () => poolHomeScreen());
   on("start", () => askThenStart(false));
   if (pool.testPack) on("start-test", () => askThenStart(true));
@@ -593,7 +595,7 @@ function tableScreen(back) {
     <button id="back" class="ink big" style="${box(28, 702, 610, 76)}">Back to the game</button>
     <button id="leave" style="${box(652, 702, 171, 76)}">Main menu</button>`);
   on("back", () => back());
-  on("leave", () => setupScreen());
+  on("leave", () => homeScreen());
 }
 
 // ---------- the end ----------
@@ -651,7 +653,7 @@ function resume() {
   // A song dealt before a filter changed, and not played yet, makes way for one that fits.
   if (game?.screen === "dj" && !game.test && !heardIds().has(currentSong().id) && PoolRules.isBanned(currentSong(), pool.settings)) return nextSong();
   if (game && SCREENS[game.screen]) SCREENS[game.screen]();
-  else setupScreen();
+  else homeScreen({ opens: true }); // Only when the app starts: every other way here has a game.
 }
 
 document.addEventListener("visibilitychange", () => { if (!document.hidden && game) keepAwake(); });

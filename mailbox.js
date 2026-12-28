@@ -66,7 +66,7 @@ async function askMailbox(path, body) {
 function gameGoing() {
   if (!game || game.screen === "win") return false;
   const last = Date.parse(game.turns?.at(-1)?.at ?? game.started_at);
-  return !["setup", "pool-home"].includes(document.body.dataset.screen) || !(Date.now() - last > PAUSED_GAME_MS);
+  return !["home", "setup", "pool-home"].includes(document.body.dataset.screen) || !(Date.now() - last > PAUSED_GAME_MS);
 }
 
 async function sendByMailbox() {
