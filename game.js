@@ -48,6 +48,7 @@ function keepResult() {
     id: crypto.randomUUID(), started_at, ended_at: ended_at ?? new Date().toISOString(), target, extra, winner, players, turns, rebuilt,
   }]));
   save();
+  syncSoon();
 }
 
 const turnOf = (song, player, result, at) => ({
@@ -220,7 +221,7 @@ function askThenStart(test) {
   if (load("agreed")) return checkGame();
   openDialog(`<h1>Songs play through YouTube</h1>
     <p>To play, you agree to the <a href="https://www.youtube.com/t/terms">YouTube Terms of Service</a>. YouTube handles your data as the <a href="https://policies.google.com/privacy">Google Privacy Policy</a> says.</p>
-    <p>Hitfinity keeps names, results and heard songs on this phone. They leave it only when you send a file to your Mac.</p>
+    <p>Hitfinity keeps names, results and heard songs on this phone. They leave it only for your Mac: in a file you send, or locked, if you connect the two.</p>
     <button id="agree" class="ink wide">I agree</button><button id="not-now" class="wide">Not now</button>`, {
     agree: () => { localStorage.setItem("agreed", JSON.stringify(new Date().toISOString())); checkGame(); },
     "not-now": () => dialog.close(),
@@ -609,6 +610,7 @@ function endGame() {
   game = null;
   save();
   setupScreen();
+  syncSoon();
 }
 
 function outScreen() {

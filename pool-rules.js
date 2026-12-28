@@ -163,9 +163,10 @@ const PoolRules = (() => {
     return [...changes.filter((c) => target(c) !== target(change)), { at, ...change }];
   }
 
-  // Settings from the Mac, plus choices made here that it hasn't seen.
+  // Settings from the Mac, with the choices made here on top. A later request in the project chat replaces a choice.
   function mergeSettings(fromMac, changes) {
-    const waiting = changes.filter((change) => change.at > fromMac.phone_changes_through);
+    const waiting = changes.filter(({ at, path }) => at > fromMac.phone_changes_through && at > (fromMac.chat_changed?.[path] ?? 0)
+      && !(path === "seed_playlists" && at <= (fromMac.phone_playlists_through ?? 0)));
     return { settings: waiting.reduce(applyChange, fromMac), changes: waiting };
   }
 

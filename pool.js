@@ -18,7 +18,7 @@ const LISTS = {
 
 const pool = {
   settings: load("poolSettings") ?? PoolRules.DEFAULTS,
-  changes: load("poolChanges") ?? [], // Choices the Mac hasn't confirmed yet.
+  changes: load("poolChanges") ?? [], // Made on this phone. They stay on top of the Mac's settings.
   sentThrough: load("poolSentThrough") ?? 0,
   pack: load("poolPack"), // Songs from the Mac, still encoded.
   testPack: load("testPack"), // Kept beside the real songs, so the game can always be tried out.
@@ -49,6 +49,7 @@ function changePool(...changes) {
     pool.changes = PoolRules.recordChange(pool.changes, change, Math.max(Date.now(), pool.settings.phone_changes_through + 1));
   }
   savePool();
+  syncSoon();
 }
 
 const packSongs = () => (poolSongs ??= pool.pack ? PoolRules.songsIn(pool.pack) : []);
@@ -88,7 +89,7 @@ function poolHomeScreen() {
     <p id="pool-matching" style="${box(28, 224, 795, 34)}font-size:25px">${ready ? `${sentence(roughly(matching(setup.explicit)))} match your filters, with explicit songs ${setup.explicit ? "on" : "off"}.` : "Load songs from the Mac to get started."}</p>
     <p style="${box(28, 266, 795, 90)}font-size:20px;line-height:1.35">${ready ? "You haven't heard any of these. A game deals only the ones that match." : ""}${pool.pack?.test ? " These are test songs."
       : ready && settings.never_include.length ? " Names under Never include are kept out too, but aren't counted here, so the number can't give them away." : ""}</p>
-    <button id="pool-swap" class="big" style="${box(28, 360, 795, 88)}">Swap with Mac<small>Load new songs, or send your choices</small></button>
+    <button id="pool-swap" class="big" style="${box(28, 360, 795, 88)}">Swap with Mac<small>${mailbox.link ? "Happens by itself. Tap to see how it went" : "Load new songs, or send your choices"}</small></button>
     <button id="pool-steer" class="big" style="${box(28, 458, 795, 88)}">Filter and steer<small>Shows what the pool leans toward, never the songs</small></button>
     <button id="pool-labels" class="big" style="${box(28, 556, 795, 88)}">Label played songs<small>Say how well known they really were</small></button>
     <button id="pool-done" class="ink big" style="${box(28, 666, 795, 108)}">Set up a game</button>
@@ -138,7 +139,7 @@ function poolScreen() {
         return `<div><h2>${label}</h2><button class="field ${summary ? "" : "empty"}" data-key="${key}" data-list="${key}" aria-label="${label}: ${esc(summary || "nothing yet")}">${esc(summary || hint)}</button></div>`;
       }).join("")}</div>
     <button id="pool-save" class="ink big" style="${box(28, 686, 540, 88)}">Save and set up a game</button>
-    <button id="pool-swap" class="big" style="${box(580, 686, 243, 88)}font-size:21px">Swap with Mac<small>${waiting ? `${plural(waiting, "change")} to send` : "nothing to send"}</small></button>
+    <button id="pool-swap" class="big" style="${box(580, 686, 243, 88)}font-size:21px">Swap with Mac<small>${mailbox.link ? "happens by itself" : waiting ? `${plural(waiting, "change")} to send` : "nothing to send"}</small></button>
   </div>`);
   if (focused) main.querySelector(`[data-key="${CSS.escape(focused)}"]`)?.focus();
 
@@ -187,7 +188,7 @@ function applyWords(after) {
     !lines.length && "I didn't find a decade, genre or type of song in that, so those stay the same.",
     heard.onlyGenre && "I set that genre to more. To get nothing else, ban the other genres.",
     heard.explicit && "Explicit songs are switched on or off for each game night, not here.",
-    "Your own words also guide which songs are added next.",
+    "This changes your games. To change which songs get added, ask for it in the project chat.",
   ].filter(Boolean);
   openDialog(`
     <h1>Here's what I heard</h1>
@@ -270,32 +271,37 @@ function swapDialog(message = "") {
     : "No songs loaded yet.";
   openDialog(`
     <h1>Swap with Mac</h1>
-    <p>Do this between games. The phone never needs the Mac while you play.</p>
     <p role="status"><b>${esc(message)}</b></p>
+    ${mailboxHtml()}
+    <details ${mailbox.link ? "" : "open"}><summary>Swap files by hand</summary>
+    <p>Do this between games. The phone never needs the Mac while you play.</p>
     <h2>1. Send your choices</h2>
     <p>${waiting ? `${plural(waiting, "change")} to send.` : "No new changes."} This also sends which songs you've heard, without naming them, the results of ${plural((load("games") ?? []).length, "finished game")}, and your labels for played songs.</p>
     <button id="send" class="ink wide">Send to Mac</button>
     <h2>2. Load new songs</h2>
     <p>${loaded}</p>
-    <label class="file ink">Load songs<input id="songs-file" type="file" accept=".txt,text/plain"></label>
+    <label class="file ink">Load songs<input id="songs-file" type="file" accept=".txt,text/plain"></label></details>
     <button id="swap-done" class="wide">Done</button>`, {
     send: sendToMac,
     "swap-done": () => dialog.close(),
   });
+  mailboxButtons();
   document.getElementById("songs-file").addEventListener("change", async (event) => {
     const [file] = event.target.files;
     if (file) swapDialog(loadSongs(await file.text().catch(() => "")));
   });
 }
 
+// Everything the Mac should know, for the file and for the mailbox.
+const phoneContent = () => ({
+  format: 1, kind: "phone", made_at: new Date().toISOString(),
+  changes: pool.changes, heard: load("heard") ?? [], flags: load("flags") ?? [], games: load("games") ?? [], labels: load("labels") ?? [],
+});
+
 async function sendToMac() {
   const through = pool.changes.at(-1)?.at ?? pool.sentThrough;
-  const content = JSON.stringify({
-    format: 1, kind: "phone", made_at: new Date().toISOString(),
-    changes: pool.changes, heard: load("heard") ?? [], flags: load("flags") ?? [], games: load("games") ?? [], labels: load("labels") ?? [],
-  });
-  const file = new File([content], phoneFileName(), { type: "text/plain" });
-  let message = `Sent as "${file.name}". Changes stay on this phone until the Mac confirms them.`;
+  const file = new File([JSON.stringify(phoneContent())], phoneFileName(), { type: "text/plain" });
+  let message = `Sent as "${file.name}". Your filters also stay on this phone.`;
   if (navigator.canShare?.({ files: [file] })) {
     try {
       await navigator.share({ files: [file] });

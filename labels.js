@@ -46,6 +46,7 @@ function playedLists() {
 function setLabel(id, label) {
   const at = new Date().toISOString();
   localStorage.setItem("labels", JSON.stringify([...(load("labels") ?? []).filter((entry) => entry.id !== id), { id, label, at }]));
+  syncSoon();
 }
 
 function labelsScreen(back = poolHomeScreen, chosen = 0) {

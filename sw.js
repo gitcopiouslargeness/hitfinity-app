@@ -1,7 +1,7 @@
 "use strict";
 // Opens the app without a connection. Never touches requests to YouTube.
-const CACHE = "hitfinity-17";
-const FILES = ["./", "rules.js?v=17", "pool-rules.js?v=17", "app.js?v=17", "sounds.js?v=17", "player.js?v=17", "pool.js?v=17", "labels.js?v=17", "wheel.js?v=17", "game.js?v=17", "game.css?v=17", "pool.css?v=17",
+const CACHE = "hitfinity-18";
+const FILES = ["./", "rules.js?v=18", "pool-rules.js?v=18", "app.js?v=18", "sounds.js?v=18", "player.js?v=18", "pool.js?v=18", "labels.js?v=18", "mailbox.js?v=18", "wheel.js?v=18", "game.js?v=18", "game.css?v=18", "pool.css?v=18",
   "fonts/dm-sans.woff2", "fonts/unbounded.woff2", "manifest.webmanifest", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", (event) => {
