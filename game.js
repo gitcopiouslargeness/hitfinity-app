@@ -165,7 +165,8 @@ function setupScreen(problem = "") {
     <button data-step="-1" data-key="${key}" ${setup[key] <= LIMITS[key][0] ? "disabled" : ""} aria-label="Fewer: ${text}">&minus;</button><output class="u">${setup[key]}</output>
     <button data-step="1" data-key="${key}" ${setup[key] >= LIMITS[key][1] ? "disabled" : ""} aria-label="More: ${text}">+</button></div>`;
   stage("setup", `
-    <h1 style="${box(28, 24, 560, 60)}font-size:52px">Hitfinity</h1>
+    <img src="logo.svg" alt="" style="${box(28, 10, 74, 74)}">
+    <h1 style="${box(116, 22, 560, 60)}font-size:52px">Hitfinity</h1>
     <h2 style="${box(28, 100, 286, 26)}font-size:20px;margin:0">Who's playing, in turn order</h2>
     <button id="shuffle" style="${box(318, 90, 100, 44)}font-size:18px;padding:0">Shuffle</button>
     <div class="names ${setup.players > 8 ? "many" : ""}" style="${box(28, 140, 390, 226)}">${setup.names.slice(0, setup.players).map((name, i) =>
