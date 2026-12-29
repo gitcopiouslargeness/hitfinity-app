@@ -21,17 +21,18 @@ function loadYouTube() {
 }
 
 // Shows the player, plays one clip, stops it, removes the player, then calls onEnd.
-async function playClip(videoId, { start, end }, onEnd, stopEarlyMs = STOP_EARLY_MS) {
+// The player has a screen of its own, or goes inside `host`, an element of the screen that is showing.
+async function playClip(videoId, { start, end }, onEnd, { stopEarlyMs = STOP_EARLY_MS, host = null } = {}) {
   wakeAudio();
   letSpeakerSleep(); // The music keeps it awake now.
 
   const stopAfterMs = (end - start) * 1000 - stopEarlyMs;
   const clip = { started: false, playedMs: 0, error: null, completed: false };
 
-  show("player", `
-    <div id="player-box"><div id="player"></div></div>
-    <div id="player-text"><p id="note">Starting...</p><button id="stop">Stop early</button></div>`);
-  const note = document.getElementById("note");
+  const playerBox = '<div id="player-box"><div id="player"></div></div>';
+  if (host) host.innerHTML = playerBox;
+  else show("player", `${playerBox}<div id="player-text"><p id="note">Starting...</p><button id="stop">Stop early</button></div>`);
+  const note = document.getElementById("note") ?? {};
   const onHide = () => { if (document.hidden) finish("screen closed"); };
   const onOffline = () => {
     clip.error = "the connection dropped";
@@ -60,10 +61,10 @@ async function playClip(videoId, { start, end }, onEnd, stopEarlyMs = STOP_EARLY
       }
       player.destroy();
     }
-    document.getElementById("player-box").remove();
+    document.getElementById("player-box")?.remove();
     onEnd(clip);
   }
-  on("stop", () => finish("stop button"));
+  if (document.getElementById("stop")) on("stop", () => finish("stop button"));
 
   try {
     await loadYouTube();
@@ -72,6 +73,7 @@ async function playClip(videoId, { start, end }, onEnd, stopEarlyMs = STOP_EARLY
     return finish("error");
   }
   if (finished) return;
+  if (host && !host.isConnected) return finish("left");
 
   player = new YT.Player("player", {
     width: "100%",
@@ -106,6 +108,7 @@ async function playClip(videoId, { start, end }, onEnd, stopEarlyMs = STOP_EARLY
   let last = performance.now();
   let first = null;
   timer = setInterval(() => {
+    if (host && !host.isConnected) return finish("left"); // Someone went on to another screen, which took the player away.
     const now = performance.now();
     const elapsed = now - last;
     last = now;

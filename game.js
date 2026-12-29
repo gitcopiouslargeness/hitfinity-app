@@ -600,20 +600,6 @@ function tableScreen(back) {
 
 // ---------- the end ----------
 
-function winScreen() {
-  const { name } = game.players[game.winner];
-  stage("win", `
-    <h1 style="${box(28, 30, 795, 80)}font-size:${name.length > 8 ? 40 : name.length > 6 ? 52 : 66}px;text-align:center">${esc(name)} wins!</h1>
-    <p style="${box(28, 116, 795, 30)}text-align:center;font-size:21px">First to ${game.target}${game.extra ? `, after ${plural(game.extra, "extra inning")}` : ""}</p>
-    ${race(170, 158, 510)}
-    <button id="new" class="ink big" style="${box(228, 682, 395, 94)}">New game</button>
-    <button id="table" style="${box(28, 712, 170, 64)}">See the table</button>
-    ${game.test ? "" : `<button id="label-songs" style="${box(653, 712, 170, 64)}">Label the songs</button>`}`);
-  on("table", () => tableScreen(winScreen));
-  if (!game.test) on("label-songs", () => labelsScreen(winScreen));
-  on("new", endGame);
-}
-
 function endGame() {
   game = null;
   save();

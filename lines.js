@@ -1,17 +1,43 @@
 "use strict";
 
-// Song lines: the sung lines that fit a tie, match point, last licks or the win. For now Steve only listens to them here
-// and says which ones fit. The game doesn't play them yet. They come from the Mac in the songs file, only from songs
-// already played. This page never names a song, but YouTube's own player does.
+// Song lines: the sung lines about winning. The game offers one when it is over, and never during play, when a song would
+// sound like the next turn. Steve listens to them here first, and the game plays only those that Steve said fit.
+// They come from the Mac in the songs file, from songs already played or kept for this alone. The app never names a
+// song, but YouTube's own player does.
 
-const MOMENTS = {
-  tie: ["A tie", "The players are tied, and extra rounds begin."],
-  match_point: ["Match point", "The next player is one card from winning."],
-  last_licks: ["Last licks", "Someone reached the number, and the others get one last turn."],
-  win: ["The win", "The game is over, and someone has won."],
-};
+const songLines = () => (load("songLines") ?? []).map(PoolRules.readSong).filter(({ moment }) => moment === "win");
+const lineAnswers = () => new Map((load("lineAnswers") ?? []).map((entry) => [entry.key, entry.fits]));
 
-const songLines = () => (load("songLines") ?? []).map(PoolRules.readSong);
+// The line for the end of this game: one that fits, heard longest ago. Nothing once the game has played its line.
+function winningLine() {
+  if (game.line) return null;
+  const answers = lineAnswers();
+  const played = load("linesPlayed") ?? {};
+  return songLines().filter(({ key }) => answers.get(key) === true)
+    .sort((a, b) => (played[a.key] ?? "").localeCompare(played[b.key] ?? ""))[0] ?? null;
+}
+
+// It plays inside the pixel television, unless that would be smaller on this screen than YouTube allows.
+function playWinningLine(line, back) {
+  const tv = document.getElementById("tv");
+  const { width, height } = tv.getBoundingClientRect();
+  const inside = Math.min(width, height) >= LEAST_PLAYER;
+  if (inside) { // The player has to be stopped before it is taken away, so the only way on is Stop.
+    document.querySelectorAll(".menu").forEach((button) => (button.disabled = true));
+    document.getElementById("new").outerHTML = document.getElementById("new").outerHTML.replace('id="new"', 'id="stop"').replace("New game", "Stop").replace('disabled=""', "");
+    const note = document.getElementById("credits-target"); // Where the player says how it is going.
+    note.id = "note";
+    note.textContent = "Starting...";
+  }
+  playClip(line.video_id, line, ({ started, error }) => {
+    if (started) {
+      game.line = line.key;
+      save();
+      localStorage.setItem("linesPlayed", JSON.stringify({ ...load("linesPlayed"), [line.key]: new Date().toISOString() }));
+    }
+    if (tv.isConnected || document.body.dataset.screen === "player") back(error && !started ? `It didn't play: ${error}.` : "");
+  }, { stopEarlyMs: 0, host: inside ? tv : null });
+}
 
 function setLine(key, fits) {
   const at = new Date().toISOString();
@@ -19,16 +45,16 @@ function setLine(key, fits) {
   syncSoon();
 }
 
-function linesScreen(at = 0, message = "") {
+function linesScreen(at = null, message = "") {
   const lines = songLines();
+  const answers = lineAnswers();
+  at ??= Math.max(0, lines.findIndex(({ key }) => typeof answers.get(key) !== "boolean")); // The first one without an answer.
   const line = lines[Math.min(at, lines.length - 1)];
   if (!line) return poolHomeScreen();
-  const answers = new Map((load("lineAnswers") ?? []).map((entry) => [entry.key, entry.fits]));
   const count = (fits) => lines.filter(({ key }) => (answers.get(key) ?? null) === fits).length;
-  const [name, what] = MOMENTS[line.moment];
   show("lines", `<div id="pool">
-    <h1 style="${box(28, 28, 795, 70)}font-size:56px">${name}</h1>
-    <p style="${box(28, 108, 795, 36)}font-size:24px">${what}</p>
+    <h1 style="${box(28, 28, 795, 70)}font-size:56px">The win</h1>
+    <p style="${box(28, 108, 795, 36)}font-size:24px">Someone has won. The game plays only the lines you say fit.</p>
     <p style="${box(28, 146, 795, 32)}font-size:20px">Line ${at + 1} of ${lines.length}. ${count(true)} fit, ${count(false)} don't, ${count(null)} to go.</p>
     <button id="line-play" class="ink big" style="${box(28, 204, 795, 170)}font-size:48px">Play the line</button>
     <p id="line-note" role="status" style="${box(28, 384, 795, 32)}font-size:20px">${esc(message)}</p>
@@ -38,7 +64,7 @@ function linesScreen(at = 0, message = "") {
     <button id="line-next" class="big" ${at < lines.length - 1 ? "" : "disabled"} style="${box(433, 576, 390, 90)}">Next</button>
     <button id="lines-done" class="ink big" style="${box(28, 686, 795, 88)}">Done</button>
   </div>`);
-  on("line-play", () => playClip(line.video_id, line, ({ error }) => linesScreen(at, error ? `It didn't play: ${error}. Try again, or go on to the next one.` : ""), 0));
+  on("line-play", () => playClip(line.video_id, line, ({ error }) => linesScreen(at, error ? `It didn't play: ${error}. Try again, or go on to the next one.` : ""), { stopEarlyMs: 0 }));
   for (const [id, fits] of [["line-yes", true], ["line-no", false]]) {
     on(id, () => { setLine(line.key, answers.get(line.key) === fits ? null : fits); linesScreen(at); }); // Tapping it again takes it back.
   }
