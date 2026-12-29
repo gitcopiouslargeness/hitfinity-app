@@ -249,6 +249,9 @@ function firstScreen() {
 
 const isLastChance = () => mostCards() >= game.target && active().cards.length < mostCards();
 
+// One card from winning. Not when someone already has enough cards: then the next card can only tie.
+const isMatchPoint = () => mostCards() < game.target && toGo(active()) === 1;
+
 function situation() {
   if (isLastChance()) return `Last chance. ${esc(active().name)} needs this song to tie.`;
   if (game.extra) return `Extra innings, round ${game.extra}. ${esc(active().name)} is up, tied at ${mostCards()}.`;
@@ -521,8 +524,42 @@ function nextStep(y, height) {
   return `<button class="ink big" id="next" style="${box(28, y, 795, height)}font-size:32px">${next?.winner === undefined ? `${esc(active().name)} goes again` : "See the winner"}</button>`;
 }
 
+const listNames = (names) => (names.length < 3 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
+
+// What the whole table should know before the next turn: last licks begin, or a tie sends the game to another round.
+// null for any other turn. extraBefore is the round of extra innings that just ended, 0 for none.
+function bigMoment(extraBefore) {
+  const most = mostCards();
+  const cards = plural(most, "card");
+  const name = active().name;
+  if (game.extra > extraBefore) {
+    const tied = game.contenders.map((i) => game.players[i].name);
+    const who = tied.length > 3 ? `${tied.length} players` : listNames(tied);
+    return [game.extra === 1 ? "It's a tie!" : "Still tied!", `${who} have ${cards} each.`, `Extra innings: one more turn each. ${name} goes first.`];
+  }
+  if (game.extra || game.lastLicks || most < game.target) return null;
+  game.lastLicks = true; // Said once. After that, each player's own screen says it's their last chance.
+  save();
+  const leader = game.players.find((player) => player.cards.length === most).name;
+  const chasing = game.contenders.filter((i) => i >= game.active && game.players[i].cards.length + 1 >= most).map((i) => game.players[i].name);
+  const chance = chasing.length === 1 ? `${name} needs this song to tie.`
+    : `${chasing.length > 3 ? `${chasing.length} players` : listNames(chasing)} can still tie. ${name} goes first.`;
+  return ["Last licks!", `${leader} has ${cards}.`, chance];
+}
+
+// Big and silent. Only a tap moves on, and its button is nowhere near the DJ's, so a double tap can't start the video.
+function momentScreen([headline, ...lines]) {
+  stage("moment", `
+    <div role="status" style="${box(28, 28, 795, 660)}display:flex;flex-direction:column;justify-content:center;text-align:center;gap:30px">
+      <h1 style="font-size:104px;overflow-wrap:anywhere">${headline}</h1>
+      ${lines.map((line) => `<p style="font-size:36px;font-weight:800;line-height:1.25;text-wrap:balance">${esc(line)}</p>`).join("")}</div>
+    <button id="on-with-it" class="big" style="${box(234, 714, 383, 66)}color:var(--ink)">On with the game</button>`);
+  on("on-with-it", djScreen);
+}
+
 function advance() {
   holdStill();
+  const extraBefore = game.extra;
   if (game.result !== "unsettled") {
     const next = upNext();
     if (next.winner === undefined) next.dj = game.active;
@@ -536,6 +573,10 @@ function advance() {
     }
   }
   nextSong();
+  if (game.screen !== "dj") return; // No song was left.
+  if (isMatchPoint()) playSound("heartbeat"); // As they take the phone.
+  const moment = bigMoment(extraBefore);
+  if (moment) momentScreen(moment);
 }
 
 // Shows how a shared year was settled: the cards in the order they came out, and what that means for the guess.

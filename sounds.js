@@ -2,7 +2,8 @@
 
 // Every sound the game makes, built from plain tones so nothing is copied from anywhere.
 
-// Each note is: pitch in Hz, when it starts and how long it lasts in seconds, its wave shape and how loud it is.
+// Each note is: pitch in Hz, when it starts and how long it lasts in seconds, its wave shape, how loud it is, and the
+// pitch it slides to, if it slides.
 const SOUNDS = {
   // The clip is over.
   chime: [[784, 0, 0.9, "sine", 0.4], [1175, 0.18, 0.9, "sine", 0.4]],
@@ -22,6 +23,11 @@ const SOUNDS = {
   tick: [[1568, 0, 0.12, "triangle", 0.6]],
   // The ball on the wheel.
   click: [[2100, 0, 0.04, "triangle", 0.5]],
+  // Match point: three slow heartbeats, each a "lub" and a softer "dub". The short higher note in each carries on small speakers.
+  heartbeat: [0, 0.8, 1.6].flatMap((at) => [
+    [120, at, 0.16, "sine", 0.7, 58], [240, at, 0.09, "triangle", 0.3, 110],
+    [100, at + 0.22, 0.2, "sine", 0.52, 50], [200, at + 0.22, 0.09, "triangle", 0.22, 95],
+  ]),
   // The winner.
   win: [
     [392, 0, 0.17, "triangle", 0.5], [523, 0.15, 0.17, "triangle", 0.5], [659, 0.3, 0.17, "triangle", 0.5],
@@ -35,6 +41,7 @@ const HISS = 0.0004; // Too quiet to hear, but enough to keep a Bluetooth speake
 
 let audio = null;
 let hiss = null;
+let playing = []; // The notes of the last sound.
 
 // Phones allow sound only after a tap, so this is called from one.
 function wakeAudio() {
@@ -43,12 +50,13 @@ function wakeAudio() {
 }
 
 function scheduleSound(context, name, at) {
-  for (const [pitch, delay, length, shape, loudness] of SOUNDS[name]) {
+  return SOUNDS[name].map(([pitch, delay, length, shape, loudness, slideTo]) => {
     const start = at + delay;
     const tone = context.createOscillator();
     const volume = context.createGain();
     tone.type = shape;
-    tone.frequency.value = pitch;
+    tone.frequency.setValueAtTime(pitch, start);
+    if (slideTo) tone.frequency.exponentialRampToValueAtTime(slideTo, start + length);
     volume.gain.setValueAtTime(0.0001, start);
     volume.gain.exponentialRampToValueAtTime(loudness, start + 0.02);
     // A buzz holds, then stops. The others ring out.
@@ -57,12 +65,19 @@ function scheduleSound(context, name, at) {
     tone.connect(volume).connect(context.destination);
     tone.start(start);
     tone.stop(start + length + 0.05);
-  }
+    return tone;
+  });
 }
 
 function playSound(name) {
   wakeAudio();
-  scheduleSound(audio, name, audio.currentTime + (hiss ? LEAD_S : WAKE_S));
+  playing = scheduleSound(audio, name, audio.currentTime + (hiss ? LEAD_S : WAKE_S));
+}
+
+// Cuts off the last sound, so nothing plays over the video.
+function hush() {
+  for (const tone of playing) tone.stop();
+  playing = [];
 }
 
 // Bluetooth speakers doze off in silence and then miss the start of the next sound.

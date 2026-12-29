@@ -9,6 +9,7 @@ body { margin: 0; min-height: 100dvh; overflow: hidden; background: #cf9d73; col
 body[data-screen="dj"], body[data-screen="player"] { background: #abb27c; }
 body[data-screen="reveal"], body[data-screen="pool"], body[data-screen="pool-home"] { background: #dcab55; }
 body[data-screen="table"] { background: #93b5af; }
+body[data-screen="moment"] { background: var(--ink); color: #fff; }
 
 /* Laid out at 851 x 800, like ux-mockup.html, then scaled to fit the screen. */
 #stage, #pool { position: absolute; left: 50%; top: 50%; width: 851px; height: 800px; margin: -400px 0 0 -425.5px; transform: scale(var(--scale, 1)); }

@@ -24,6 +24,7 @@ function loadYouTube() {
 // The player has a screen of its own, or goes inside `host`, an element of the screen that is showing.
 async function playClip(videoId, { start, end }, onEnd, { stopEarlyMs = STOP_EARLY_MS, host = null } = {}) {
   wakeAudio();
+  hush();
   letSpeakerSleep(); // The music keeps it awake now.
 
   const stopAfterMs = (end - start) * 1000 - stopEarlyMs;
