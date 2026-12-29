@@ -179,6 +179,9 @@ const PoolRules = (() => {
   const writeSong = (song) => btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(song))));
 
   // Never puts anything from the file in a message, because the file holds sealed songs.
+  const isLine = ({ key, moment, video_id, start, end }) => typeof key === "string" && ["tie", "match_point", "last_licks", "win"].includes(moment)
+    && /^[\w-]{11}$/.test(video_id) && start >= 0 && end > start && end - start <= 5.01;
+
   function readSongsFile(text) {
     try {
       const file = JSON.parse(text);
@@ -197,7 +200,11 @@ const PoolRules = (() => {
       // Songs already played in real games, for labeling them. Older files don't have the list.
       const played = (file.played ?? []).map(readSong);
       if (!played.every((song) => song.id && song.title && song.artist)) return { problem: "That songs file is damaged. Make a new one on the Mac." };
-      return { pack: { made_at: file.made_at, test, songs: file.songs }, settings: s, played };
+      // Lines for the big moments. A damaged one is left out, and never keeps the songs from loading.
+      const lines = (Array.isArray(file.lines) ? file.lines : []).filter((text) => {
+        try { return isLine(readSong(text)); } catch { return false; }
+      });
+      return { pack: { made_at: file.made_at, test, songs: file.songs }, settings: s, played, lines };
     } catch {
       return { problem: "That file can't be read. Pick the newest file from the Mac whose name starts with hitfinity-songs." };
     }

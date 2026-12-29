@@ -81,8 +81,8 @@ async function sendByMailbox() {
 }
 
 async function receiveByMailbox() {
-  // Builds before 24 passed over the leaderboard's key, so the same file is read once more.
-  const seen = mailbox.state.leaderboard === undefined ? "" : mailbox.state.seen ?? "";
+  // Builds before 24 passed over the leaderboard's key, and those before 26 the song lines, so the same file is read once more.
+  const seen = mailbox.state.leaderboard === undefined || load("songLines") === null ? "" : mailbox.state.seen ?? "";
   const response = await askMailbox(`songs?not=${seen}`);
   if (response.status !== 200) return;
   const bytes = new Uint8Array(await response.arrayBuffer());

@@ -21,11 +21,11 @@ function loadYouTube() {
 }
 
 // Shows the player, plays one clip, stops it, removes the player, then calls onEnd.
-async function playClip(videoId, { start, end }, onEnd) {
+async function playClip(videoId, { start, end }, onEnd, stopEarlyMs = STOP_EARLY_MS) {
   wakeAudio();
   letSpeakerSleep(); // The music keeps it awake now.
 
-  const stopAfterMs = (end - start) * 1000 - STOP_EARLY_MS;
+  const stopAfterMs = (end - start) * 1000 - stopEarlyMs;
   const clip = { started: false, playedMs: 0, error: null, completed: false };
 
   show("player", `

@@ -57,3 +57,8 @@ body[data-screen="labels"] { background: #dcab55; }
 #pool .label-row .now { box-shadow: inset 0 0 0 3px var(--ink); }
 #pool .label-row [aria-pressed="true"] { background: var(--ink); color: #fff; }
 #pool-dialog details { margin-top: 14px; }
+
+/* the preview of song lines */
+body[data-screen="lines"] { background: #dcab55; }
+body[data-screen="lines"] #pool [aria-pressed="true"] { background: var(--ink); color: #fff; }
+body[data-screen="lines"] #pool button:disabled { opacity: .4; }

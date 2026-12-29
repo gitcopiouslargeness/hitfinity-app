@@ -83,20 +83,24 @@ function listSummary(key) {
 function poolHomeScreen() {
   const { settings } = pool;
   const ready = loadedCount();
+  const lines = songLines().length;
+  const row = (n) => box(28, 360 + n * (lines ? 78 : 98), 795, lines ? 70 : 88);
   show("pool-home", `<div id="pool">
     <h1 style="${box(28, 22, 480, 60)}font-size:46px">Song pool</h1>
     <h1 id="pool-ready" style="${box(28, 130, 795, 90)}font-size:72px;text-align:left">${ready.toLocaleString("en-US")} loaded</h1>
     <p id="pool-matching" style="${box(28, 224, 795, 34)}font-size:25px">${ready ? `${sentence(roughly(matching(setup.explicit)))} match your filters, with explicit songs ${setup.explicit ? "on" : "off"}.` : "Load songs from the Mac to get started."}</p>
     <p style="${box(28, 266, 795, 90)}font-size:20px;line-height:1.35">${ready ? "You haven't heard any of these. A game deals only the ones that match." : ""}${pool.pack?.test ? " These are test songs."
       : ready && settings.never_include.length ? " Names under Never include are kept out too, but aren't counted here, so the number can't give them away." : ""}</p>
-    <button id="pool-swap" class="big" style="${box(28, 360, 795, 88)}">Swap with Mac<small>${mailbox.link ? "Happens by itself. Tap to see how it went" : "Load new songs, or send your choices"}</small></button>
-    <button id="pool-steer" class="big" style="${box(28, 458, 795, 88)}">Filter and steer<small>Shows what the pool leans toward, never the songs</small></button>
-    <button id="pool-labels" class="big" style="${box(28, 556, 795, 88)}">Label played songs<small>Say how well known they really were</small></button>
-    <button id="pool-done" class="ink big" style="${box(28, 666, 795, 108)}">Set up a game</button>
+    <button id="pool-swap" class="big" style="${row(0)}">Swap with Mac<small>${mailbox.link ? "Happens by itself. Tap to see how it went" : "Load new songs, or send your choices"}</small></button>
+    <button id="pool-steer" class="big" style="${row(1)}">Filter and steer<small>Shows what the pool leans toward, never the songs</small></button>
+    <button id="pool-labels" class="big" style="${row(2)}">Label played songs<small>Say how well known they really were</small></button>
+    ${lines ? `<button id="pool-lines" class="big" style="${row(3)}">Preview song lines<small>${plural(lines, "line")} for the big moments</small></button>` : ""}
+    <button id="pool-done" class="ink big" style="${lines ? box(28, 680, 795, 94) : box(28, 666, 795, 108)}">Set up a game</button>
   </div>`);
   on("pool-swap", () => swapDialog());
   on("pool-steer", () => poolScreen());
   on("pool-labels", () => labelsScreen());
+  if (lines) on("pool-lines", () => linesScreen());
   on("pool-done", () => setupScreen());
 }
 
@@ -296,6 +300,7 @@ function swapDialog(message = "") {
 const phoneContent = () => ({
   format: 1, kind: "phone", made_at: new Date().toISOString(),
   changes: pool.changes, heard: load("heard") ?? [], flags: load("flags") ?? [], games: load("games") ?? [], labels: load("labels") ?? [],
+  line_answers: load("lineAnswers") ?? [],
 });
 
 async function sendToMac() {
@@ -323,7 +328,7 @@ async function sendToMac() {
 
 // Returns what to tell the person.
 function loadSongs(text) {
-  const { problem, pack, settings, played } = PoolRules.readSongsFile(text);
+  const { problem, pack, settings, played, lines } = PoolRules.readSongsFile(text);
   if (problem) return problem;
   if (!pack.test) keepTitles(played);
   if (pool.pack && pool.pack.test === pack.test && Date.parse(pack.made_at) < Date.parse(pool.pack.made_at)) {
@@ -333,6 +338,7 @@ function loadSongs(text) {
     if (pack.test) keepTestPack(pack);
     if (pack.test && pool.pack && !pool.pack.test) return "Test songs loaded. The real songs are still here.";
     localStorage.setItem("poolPack", JSON.stringify(pack));
+    if (!pack.test) localStorage.setItem("songLines", JSON.stringify(lines));
   } catch {
     return "The phone is out of space for songs, so nothing changed.";
   }
