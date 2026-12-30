@@ -137,7 +137,7 @@ function flagClip() {
 
 function nextSong(message = "") {
   const song = draw(active().cards);
-  Object.assign(game, { song: song && PoolRules.writeSong(song), gap: null, timeLeft: PLACE_MS, ball: null, result: null, sameYear: null, message });
+  Object.assign(game, { song: song && PoolRules.writeSong(song), gap: null, timeLeft: PLACE_MS, ball: null, result: null, sameYear: null, reported: null, message });
   go(song ? "dj" : "out");
 }
 
@@ -622,7 +622,7 @@ function revealScreen() {
     <h1 style="${box(28, 30, 380, 84)}font-size:30px;display:flex;align-items:center">${esc(RESULTS[game.result](active().name))}</h1>
     <div style="${box(28, tie ? 112 : 128, 380, tie ? 356 : 474)}overflow:hidden">
       <div class="u" style="font-size:104px;letter-spacing:-7px;line-height:.95">${Rules.yearOf(date)}</div>
-      <div style="font-size:28px;font-weight:800;margin-top:${tie ? 4 : 10}px;min-height:36px">${Rules.monthDay(date)}</div>
+      <div id="date-row" style="margin-top:${tie ? 2 : 8}px"><span>${Rules.monthDay(date)}</span><button id="wrong" class="${game.reported ? "ink" : ""}">${game.reported ? "Reported" : "Something's wrong"}</button></div>
       <div class="u" id="title" style="font-size:${long ? 24 : 32}px;margin-top:${tie ? 8 : 18}px;line-height:1.14;overflow-wrap:anywhere">${esc(title)}</div>
       <div id="artist" style="font-size:${long ? 21 : 27}px;margin-top:10px">${esc(artist)}</div></div>
     ${tie ? race(484, 20, 290) : race(424, 24, 410)}
@@ -632,8 +632,43 @@ function revealScreen() {
       ${canChange ? '<button id="players" style="height:52px;margin:10px 0 0 6px;font-size:18px;padding:0 24px">Players</button>' : ""}</div>
     ${tie ? nextStep(650, 124) : nextStep(626, 148)}`);
   on("next", advance);
+  on("wrong", reportDialog);
   on("table", () => tableScreen(revealScreen));
   if (canChange) on("players", () => playersScreen(revealScreen));
+}
+
+// ---------- something's wrong ----------
+
+const PROBLEMS = {
+  date: ["Wrong date", "The album came out at another time"],
+  title: ["Wrong title or artist", "The name on this screen isn't right"],
+  video: ["Bad video", "Another version, another song, or bad sound"],
+};
+
+// Only once the answer shows, so it gives nothing away. It never changes the turn, and it has nothing to do with "Bad clip".
+function reportDialog() {
+  openDialog(`<h1>What's wrong?</h1>
+    <p>${game.test ? "This is a test song, so your Mac won't hear about it." : "Your Mac gets this after the game. The turn stays as it is."}</p>
+    ${Object.entries(PROBLEMS).map(([kind, [name, hint]]) => `<button id="wrong-${kind}" class="wide ${game.reported === kind ? "ink" : ""}" aria-pressed="${game.reported === kind}"><span><b>${name}</b><br>${hint}</span></button>`).join("")}
+    ${game.reported ? '<button id="wrong-undo" class="wide">Take the report back</button>' : ""}
+    <button id="wrong-close" class="wide">Close</button>`, {
+    ...Object.fromEntries(Object.keys(PROBLEMS).map((kind) => [`wrong-${kind}`, () => report(kind)])),
+    ...(game.reported && { "wrong-undo": () => report(null) }),
+    "wrong-close": () => dialog.close(),
+  });
+}
+
+// The newest report about a song counts, and null takes it back. The Mac gets it after the game, like everything else.
+function report(problem) {
+  game.reported = problem;
+  save();
+  if (!game.test) {
+    const { id } = game.revealed;
+    localStorage.setItem("reports", JSON.stringify([...(load("reports") ?? []).filter((entry) => entry.id !== id), { id, problem, at: new Date().toISOString() }]));
+    syncSoon();
+  }
+  dialog.close();
+  revealScreen();
 }
 
 // ---------- leaving the game and coming back ----------

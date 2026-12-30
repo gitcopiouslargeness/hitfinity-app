@@ -300,7 +300,7 @@ function swapDialog(message = "") {
 const phoneContent = () => ({
   format: 1, kind: "phone", made_at: new Date().toISOString(),
   changes: pool.changes, heard: load("heard") ?? [], flags: load("flags") ?? [], games: load("games") ?? [], labels: load("labels") ?? [],
-  line_answers: load("lineAnswers") ?? [],
+  line_answers: load("lineAnswers") ?? [], reports: load("reports") ?? [],
 });
 
 async function sendToMac() {
