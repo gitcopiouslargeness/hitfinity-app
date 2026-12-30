@@ -13,6 +13,7 @@ let version = "";
 let readAt = 0;
 let busy = false;
 let fresh = null; // The date of the card that was just won.
+let everyone = false; // Whether everyone's years are showing instead of their own.
 let me = JSON.parse(localStorage.getItem(NAME_KEY)); // name, and which one of the players with that name.
 
 const esc = (text) => String(text).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -85,19 +86,30 @@ function songsHtml({ songs = [] }) {
 
 const standingOf = (cards, over) => plural(cards, "card") + (over || cards >= table.target ? "" : `, ${table.target - cards} to go`);
 
+const yearsHtml = (dates, isNew = () => false) => dates.map((date) => `<li class="${isNew(date) ? "new" : ""}">${Rules.yearOf(date)}<small>${Rules.monthDay(date) || "&nbsp;"}</small></li>`).join("");
+
+function everyoneView(note) {
+  draw(`<h1>Everyone's years</h1>${note ? `<p class="note">${note}</p>` : ""}
+    <button id="own">Back to my years</button>
+    ${table.players.map((player) => `<section><h2>${esc(player.name)}${player === mine() ? " (you)" : ""}</h2><p>${plural(player.dates.length, "card")}${player.left ? ", left" : ""}</p>
+      <ol class="small">${yearsHtml(player.dates)}</ol></section>`).join("")}`);
+}
+
+// Someone's first game shows only years, so there isn't too much to take in. The rest comes once they have finished one.
 function yearsView(note, ended) {
-  const { name, dates, left } = mine();
+  const { name, dates, left, played } = mine();
   const over = table.over || ended;
   const text = ended ? "" : table.over ? "This game is over. The next one shows up here by itself." : left ? "You left this game." : `First to ${table.target} wins.`;
   draw(`<h1>${esc(name)}</h1><p class="standing" role="status">${standingOf(dates.length, over || left)}</p>${text && `<p>${text}</p>`}
     ${note ? `<p class="note">${note}</p>` : ""}
-    ${dates.length ? `<ol>${dates.map((date) => `<li class="${date === fresh ? "new" : ""}">${Rules.yearOf(date)}<small>${Rules.monthDay(date) || "&nbsp;"}</small></li>`).join("")}</ol>` : '<p class="note">Spin for your starting year on the game phone. It shows up here after that.</p>'}
-    ${raceHtml(over)}${cardHtml(mine())}${songsHtml(mine())}
+    ${dates.length ? `<ol>${yearsHtml(dates, (date) => date === fresh)}</ol>` : '<p class="note">Spin for your starting year on the game phone. It shows up here after that.</p>'}
+    <button id="everyone">See everyone's years</button>
+    ${played ? raceHtml(over) + cardHtml(mine()) + songsHtml(mine()) : ""}
     <button class="quiet" id="not-me">Not ${esc(name)}?</button>`);
 }
 
 function show(note = "", ended = false) {
-  if (mine()) yearsView(note, ended);
+  if (mine()) (everyone ? everyoneView : yearsView)(note, ended);
   else namesView();
 }
 
@@ -135,7 +147,9 @@ main.addEventListener("click", ({ target }) => {
   const button = target.closest("button");
   if (!button) return;
   fresh = null;
-  if (button.id === "not-me") {
+  if (["everyone", "own"].includes(button.id)) {
+    everyone = button.id === "everyone";
+  } else if (button.id === "not-me") {
     me = null;
     localStorage.removeItem(NAME_KEY);
   } else {
