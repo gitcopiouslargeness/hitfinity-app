@@ -2,8 +2,8 @@
 // Keeps one whole build of the app on the phone and opens it from there, also without a connection. A new build is
 // downloaded beside it and waits until update.js says it may take over, so old and new files never mix.
 // A file that isn't in FILES doesn't work offline. Never touches requests to YouTube or the mailbox.
-const CACHE = "hitfinity-32";
-const FILES = ["./", "rules.js?v=32", "pool-rules.js?v=32", "app.js?v=32", "sounds.js?v=32", "player.js?v=32", "pool.js?v=32", "labels.js?v=32", "lines.js?v=32", "mailbox.js?v=32", "wheel.js?v=32", "home.js?v=32", "update.js?v=32", "ending.js?v=32", "ending.css?v=32", "game.js?v=32", "game.css?v=32", "pool.css?v=32",
+const CACHE = "hitfinity-33";
+const FILES = ["./", "rules.js?v=33", "pool-rules.js?v=33", "app.js?v=33", "sounds.js?v=33", "player.js?v=33", "pool.js?v=33", "labels.js?v=33", "lines.js?v=33", "mailbox.js?v=33", "qr.js?v=33", "share.js?v=33", "wheel.js?v=33", "home.js?v=33", "update.js?v=33", "ending.js?v=33", "ending.css?v=33", "game.js?v=33", "game.css?v=33", "pool.css?v=33",
   "fonts/dm-sans.woff2", "fonts/unbounded.woff2", "fonts/press-start-2p.woff2", "manifest.webmanifest", "logo.svg", "logo-192.png", "logo-512.png"];
 
 const BUILD = CACHE.split("-")[1];
@@ -32,7 +32,7 @@ self.addEventListener("fetch", (event) => {
   const { request } = event;
   if (request.method !== "GET" || new URL(request.url).origin !== location.origin) return;
   event.respondWith((async () => {
-    if (request.mode === "navigate" && new URL(request.url).pathname.endsWith("/board.html")) return fetch(request); // The leaderboard is a page of its own.
+    if (request.mode === "navigate" && /\/(board|years)\.html$/.test(new URL(request.url).pathname)) return fetch(request); // The leaderboard and a player's own years are pages of their own.
     const saved = await (await caches.open(CACHE)).match(request.mode === "navigate" ? "./" : request);
     return saved ?? fetch(request);
   })());

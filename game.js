@@ -15,6 +15,7 @@ let game = load("game"); // The song being guessed stays encoded in here until i
 function save() {
   if (game) localStorage.setItem("game", JSON.stringify(game));
   else localStorage.removeItem("game");
+  shareSoon();
 }
 
 function go(screenName) {
@@ -232,7 +233,7 @@ function askThenStart(test) {
   if (load("agreed")) return checkGame();
   openDialog(`<h1>Songs play through YouTube</h1>
     <p>To play, you agree to the <a href="https://www.youtube.com/t/terms">YouTube Terms of Service</a>. YouTube handles your data as the <a href="https://policies.google.com/privacy">Google Privacy Policy</a> says.</p>
-    <p>Hitfinity keeps names, results and heard songs on this phone. They leave it only for your Mac: in a file you send, or locked, if you connect the two.</p>
+    <p>Hitfinity keeps names, results and heard songs on this phone. They leave it only for your Mac: in a file you send, or locked, if you connect the two. Names and years also go, locked, to players who scan the code for their own phone, if you show it.</p>
     <button id="agree" class="ink wide">I agree</button><button id="not-now" class="wide">Not now</button>`, {
     agree: () => { localStorage.setItem("agreed", JSON.stringify(new Date().toISOString())); checkGame(); },
     "not-now": () => dialog.close(),
@@ -245,12 +246,14 @@ function firstScreen() {
   stage("table", `
     <h1 style="${box(28, 28, 795, 50)}font-size:38px">Everyone's starting year</h1>
     <button id="players" style="${box(693, 24, 130, 52)}font-size:19px">Players</button>
-    <p style="${box(28, 80, 795, 28)}font-size:20px">Copy yours onto a real card, with the month. It counts toward the ${game.target} you need.</p>
-    <div class="rows ${count() > 8 ? "many" : ""}" style="${box(28, 118, 795, 540)}">${game.players.map(({ name, cards: [card], left }) =>
+    ${canShare() ? `<button id="share-years" style="${box(573, 84, 250, 52)}font-size:18px">Years on your phone</button>` : ""}
+    <p style="${canShare() ? box(28, 82, 530, 56) : box(28, 80, 795, 28)}font-size:20px">Copy yours onto a real card, with the month. It counts toward the ${game.target} you need.</p>
+    <div class="rows ${count() > 8 ? "many" : ""}" style="${canShare() ? box(28, 146, 795, 516) : box(28, 118, 795, 540)}">${game.players.map(({ name, cards: [card], left }) =>
       `<div class="${left ? "gone" : ""}"><div class="who ellipsis">${esc(name)}</div><div class="first"><b>${Rules.yearOf(card.date)}<small>${Rules.monthDay(card.date)}</small></b><span>${left ? "Left the game" : isStart(card) ? "Starting card" : `${esc(card.title)}, ${esc(card.artist)}`}</span></div></div>`).join("")}</div>
     ${isAlone() ? aloneStep(676, 98) : handOver(active().name, 676, 98)}`);
   on("next", () => { if (isAlone()) return playersScreen(firstScreen); holdStill(); nextSong(); });
   on("players", () => playersScreen(firstScreen));
+  if (canShare()) on("share-years", shareDialog);
 }
 
 // ---------- the DJ plays ----------
@@ -763,11 +766,13 @@ function quitScreen(back) {
 
 function tableScreen(back) {
   const longest = Math.max(...game.players.map((player) => player.cards.length));
+  const canShow = canShare() && game.screen !== "place"; // Not while the clock runs.
   const canQuit = !isWon(); // Once it's won, the winner's screen is one tap away.
   const size = count() > 8 && longest > 11 ? "compact many" : count() > 5 && longest > 10 ? "compact" : count() <= 4 && longest <= 16 ? "roomy" : "";
   stage("table", `
-    <h1 style="${box(28, 28, 500, 50)}font-size:38px">The table</h1>
-    <p style="${box(500, 34, 323, 40)}text-align:right;font-size:20px">First to ${game.target} wins</p>
+    <h1 style="${box(28, 28, 300, 50)}font-size:38px">The table</h1>
+    ${canShow ? `<button id="share-years" style="${box(340, 24, 250, 52)}font-size:18px">Years on your phone</button>` : ""}
+    <p style="${box(600, 34, 223, 40)}text-align:right;font-size:20px">First to ${game.target} wins</p>
     <div class="rows ${size}" style="${box(28, 88, 795, 600)}">${game.players.map(({ name, cards, left }, i) => `<div class="${left ? "gone" : i === game.active ? "active" : ""}">
       <div class="who"><div class="ellipsis">${esc(name)}</div><small>${left ? `${plural(cards.length, "card")}, left` : standing({ cards })}</small></div>
       <div class="cards">${cards.map((card) => {
@@ -779,6 +784,7 @@ function tableScreen(back) {
     ${canQuit ? `<button id="quit" class="hold" style="${box(451, 702, 187, 76)}"><span>Quit game<small>hold for 2 seconds</small></span></button>` : ""}
     <button id="leave" style="${box(652, 702, 171, 76)}">Main menu</button>`);
   on("back", () => back());
+  if (canShow) on("share-years", shareDialog);
   onHold("quit", () => quitScreen(back));
   on("leave", () => homeScreen());
 }

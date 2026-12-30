@@ -1,0 +1,21 @@
+@font-face { font-family: "DM Sans"; src: url(fonts/dm-sans.woff2) format("woff2"); font-weight: 100 1000; font-display: swap; }
+@font-face { font-family: Unbounded; src: url(fonts/unbounded.woff2) format("woff2"); font-weight: 200 900; font-display: swap; }
+
+/* A player's own phone, held upright. The colors are those of the table screen in game.css. */
+:root { color-scheme: light; --ink: #17131a; --paper: #fff8ea; --yellow: #e9b44c; }
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100dvh; background: #93b5af; color: var(--ink); font: 700 19px/1.35 "DM Sans", system-ui, sans-serif; }
+main { max-width: 560px; margin: 0 auto; padding: 22px 18px 32px; }
+h1 { font: 900 38px/1.08 Unbounded, "Arial Black", sans-serif; margin: 0; overflow-wrap: anywhere; }
+p { margin: 8px 0 0; }
+button { font: inherit; color: inherit; border: 0; border-radius: 20px; background: var(--paper); padding: 14px 20px; min-height: 56px; cursor: pointer; }
+:focus-visible { outline: 4px solid var(--ink); outline-offset: 3px; }
+.names { display: grid; gap: 10px; margin-top: 20px; }
+.names button { font-size: 24px; text-align: left; overflow-wrap: anywhere; }
+.standing { font-size: 23px; }
+.note { background: #ffffff66; border-radius: 16px; padding: 10px 16px; margin-top: 14px; }
+ol { list-style: none; margin: 22px 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+li { background: var(--paper); border-radius: 18px; padding: 12px 4px; text-align: center; font: 900 min(25px, 6vw)/1.1 Unbounded, "Arial Black", sans-serif; }
+li small { display: block; font: 700 17px/1.2 "DM Sans", sans-serif; margin-top: 4px; }
+li.new { background: var(--ink); color: #fff; }
+.quiet { font-size: 16px; background: none; box-shadow: inset 0 0 0 2px var(--ink); }

@@ -29,19 +29,19 @@ const fromBase64url = (text) => Uint8Array.from(atob(text.replace(/-/g, "+").rep
 const toBase64url = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 
 // One secret makes the access code and a key for each direction.
-async function mailboxKey(use) {
-  const secret = await crypto.subtle.importKey("raw", fromBase64url(mailbox.link.secret), "HKDF", false, ["deriveBits"]);
+async function mailboxKey(use, from = mailbox.link.secret) {
+  const secret = await crypto.subtle.importKey("raw", fromBase64url(from), "HKDF", false, ["deriveBits"]);
   return crypto.subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt: new Uint8Array(), info: utf8.encode(`hitfinity ${use}`) }, secret, 256);
 }
 
-async function boxCipher(box, iv, use) {
-  const key = await crypto.subtle.importKey("raw", await mailboxKey(box), "AES-GCM", false, [use]);
+async function boxCipher(box, iv, use, from) {
+  const key = await crypto.subtle.importKey("raw", await mailboxKey(box, from), "AES-GCM", false, [use]);
   return [{ name: "AES-GCM", iv, additionalData: utf8.encode(box) }, key];
 }
 
-async function lockFor(box, text) {
+async function lockFor(box, text, from) {
   const nonce = crypto.getRandomValues(new Uint8Array(MAILBOX_NONCE));
-  const locked = new Uint8Array(await crypto.subtle.encrypt(...await boxCipher(box, nonce, "encrypt"), utf8.encode(text)));
+  const locked = new Uint8Array(await crypto.subtle.encrypt(...await boxCipher(box, nonce, "encrypt", from), utf8.encode(text)));
   const all = new Uint8Array(nonce.length + locked.length);
   all.set(nonce);
   all.set(locked, nonce.length);
@@ -57,7 +57,8 @@ async function askMailbox(path, body) {
     method: body ? "PUT" : "GET", body, cache: "no-store", signal: AbortSignal.timeout(30_000),
     headers: { Authorization: `Bearer ${toBase64url(await mailboxKey("access"))}` },
   });
-  if (response.ok || response.status === 404) return response;
+  if (response.ok || (response.status === 404 && !body)) return response;
+  if (response.status === 404) throw new Error("The mailbox needs its new code first. On the Mac, run: uv run python -m pool.helper code");
   throw new Error(response.status === 401 ? "The mailbox has another key now. Connect this phone again." : "The mailbox had a problem. It will try again.");
 }
 

@@ -28,39 +28,16 @@ const nameButton = (player) => `<button class="name px" data-player="${esc(playe
 
 class Trouble extends Error {}
 
-const utf8 = new TextEncoder();
-const bytesOf = (text) => Uint8Array.from(atob(text.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
-
-// The same locks as in mailbox.js, but with the leaderboard's own secret, which opens nothing else.
-async function keyFor(secret, use) {
-  const raw = await crypto.subtle.importKey("raw", bytesOf(secret), "HKDF", false, ["deriveBits"]);
-  return crypto.subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt: new Uint8Array(), info: utf8.encode(`hitfinity ${use}`) }, raw, 256);
-}
-
 async function readBoard() {
-  const [, secret, host] = location.hash.match(/^#board=([\w-]{43})@([a-z0-9-]+(?:\.[a-z0-9-]+)+)$/) ?? [];
-  if (!secret) throw new Trouble("This link is missing a piece. Ask for the whole link again, and open it without changing it.");
-  const access = btoa(String.fromCharCode(...new Uint8Array(await keyFor(secret, "access")))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-  let response;
-  let bytes;
-  try {
-    response = await fetch(`https://${host}/board`, { headers: { Authorization: `Bearer ${access}` }, cache: "no-store", signal: AbortSignal.timeout(20_000) });
-    bytes = new Uint8Array(await response.arrayBuffer());
-  } catch {
-    throw new Trouble("The scores can't be reached right now. Check your connection and try again.");
-  }
-  if (response.status === 404) return [];
-  if (response.status === 401) throw new Trouble("This link doesn't work anymore. Ask for the new one.");
-  if (!response.ok) throw new Trouble("The scores can't be reached right now. Try again in a few minutes.");
-  try {
-    const key = await crypto.subtle.importKey("raw", await keyFor(secret, "board"), "AES-GCM", false, ["decrypt"]);
-    const text = await crypto.subtle.decrypt({ name: "AES-GCM", iv: bytes.slice(0, 12), additionalData: utf8.encode("board") }, key, bytes.slice(12));
-    const board = JSON.parse(new TextDecoder().decode(text));
-    if (board.kind !== "board" || board.format !== 1) throw new Error("another format");
-    return board.games;
-  } catch {
-    throw new Trouble("The scores couldn't be opened. Ask for the link again.");
-  }
+  const link = BoxReader.linkIn(location.hash, "board");
+  if (!link) throw new Trouble("This link is missing a piece. Ask for the whole link again, and open it without changing it.");
+  const { status, content } = await BoxReader.read(link, "board");
+  if (status === "empty") return [];
+  if (status === "no connection") throw new Trouble("The scores can't be reached right now. Check your connection and try again.");
+  if (status === "refused") throw new Trouble("This link doesn't work anymore. Ask for the new one.");
+  if (status === "trouble") throw new Trouble("The scores can't be reached right now. Try again in a few minutes.");
+  if (status === "damaged" || content.format !== 1) throw new Trouble("The scores couldn't be opened. Ask for the link again.");
+  return content.games;
 }
 
 // ---------- the leaderboard ----------
