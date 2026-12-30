@@ -275,7 +275,7 @@ function djScreen() {
       : `<p style="${box(28, 34, 795, 34)}font-size:24px">${guesser}'s turn. ${standing(active())}.</p>`}
     <div id="dont-look" style="${box(28, 82, 795, 304)}"><h1 style="font-size:86px;line-height:1.2">DON'T LOOK,</h1>
       <div class="u" style="font-size:${active().name.length > 8 ? 50 : 62}px">${guesser}!</div>
-      <div class="u" style="font-size:${dj().name.length > 8 ? 25 : 32}px;margin-top:22px">Turn the screen to face ${name}</div><p style="font-size:22px;margin-top:6px">Keep hold of the phone.</p></div>
+      <div class="u" style="font-size:${dj().name.length > 8 ? 25 : 32}px;margin-top:22px">Turn the screen to face ${name}</div></div>
     ${game.message ? `<p role="alert" style="${box(28, 398, 795, 52)}font-size:20px;background:var(--paper);border-radius:16px;padding:4px 16px;display:grid;align-items:center">${esc(game.message)}</p>` : ""}
     <button id="play" class="ink big" style="${game.message ? box(28, 462, 795, 244) : box(28, 402, 795, 304)}font-size:${dj().name.length > 8 ? 42 : 58}px">I'm ${name}. <br>Play it<small style="font-size:21px;margin-top:14px">Only ${name} should tap this. It shows the answer.</small></button>
     <button id="table" style="${box(28, 718, 190, 60)}">See the table</button>
@@ -520,11 +520,11 @@ function news() {
   return game.players[next.active].cards.length < mostCards() ? [`Last chance for ${name}`, `${leaderText()}. ${name} can still tie.`] : ["Extra innings", leaderText()];
 }
 
-// Who gets the phone, and a button for that player to tap once they hold it. No arrows or sides, because play can go
-// around the table either way.
+// Whose turn it is, and a button for that player. It never says to hand over the phone: they turn it to the DJ first, so
+// that confused people. No arrows or sides, because play can go around the table either way.
 function handOver(name, y, height) {
-  const size = name.length > 8 ? 26 : 38;
-  return `<div id="hand-over" style="${box(28, y, 390, height)}"><span>Hand the phone to</span><div class="u" style="font-size:${size}px">${esc(name)}</div></div>
+  const size = name.length > 8 ? 22 : name.length > 5 ? 30 : 38;
+  return `<div id="hand-over" style="${box(28, y, 390, height)}"><span>It's</span><div class="u" style="font-size:${size}px">${esc(name)}'s turn</div></div>
     <button class="ink big" id="next" style="${box(430, y, 393, height)}font-size:${name.length > 8 ? 24 : 32}px">I'm ${esc(name)}. <br>Start my turn</button>`;
 }
 
@@ -696,17 +696,39 @@ function onHold(id, done) {
 function endWithoutWinner() {
   game.winner = null;
   if (game.turns.length) keepResult();
+  closeGame("The game ended with no winner.");
+}
+
+function closeGame(note) {
   letSpeakerSleep();
   game = null;
   save();
-  homeScreen({ note: "The game ended with no winner." });
+  homeScreen({ note });
   syncSoon();
+}
+
+// ---------- quitting the game ----------
+
+// A real game with guesses in it can count or not. This isn't a saved screen, so closing the app here keeps the game going.
+function quitScreen(back) {
+  if (game.test) return closeGame("The test game is over. It doesn't count.");
+  if (!game.turns.length) return closeGame("The game is over. Nobody had guessed yet.");
+  stage("quit", `
+    <h1 style="${box(28, 60, 795, 70)}font-size:48px;text-align:center">Should this game count?</h1>
+    <p style="${box(28, 146, 795, 70)}font-size:22px;line-height:1.4;text-align:center">It ends now, with no winner.<br>Either way, songs you heard never come back.</p>
+    <button id="quit-save" class="ink big" style="${box(28, 250, 795, 150)}font-size:34px">Save it to the stats<small style="font-size:20px">Everyone's guesses count</small></button>
+    <button id="quit-discard" class="big" style="${box(28, 416, 795, 120)}font-size:28px">Throw it away<small style="font-size:20px">As if it was never played. This can't be undone.</small></button>
+    <button id="back" style="${box(228, 600, 395, 76)}font-size:22px">Keep playing</button>`);
+  on("quit-save", endWithoutWinner);
+  on("quit-discard", () => closeGame("The game was thrown away."));
+  on("back", () => back());
 }
 
 // ---------- the table: everyone's row ----------
 
 function tableScreen(back) {
   const longest = Math.max(...game.players.map((player) => player.cards.length));
+  const canQuit = !isWon(); // Once it's won, the winner's screen is one tap away.
   const size = count() > 8 && longest > 11 ? "compact many" : count() > 5 && longest > 10 ? "compact" : count() <= 4 && longest <= 16 ? "roomy" : "";
   stage("table", `
     <h1 style="${box(28, 28, 500, 50)}font-size:38px">The table</h1>
@@ -718,9 +740,11 @@ function tableScreen(back) {
         const fresh = back === revealScreen && i === game.active && game.result === "right" && card.id === game.revealed.id;
         return `<span class="${fresh ? "new" : ""}">${Rules.yearOf(card.date)}${small ? `<small>${small}</small>` : ""}</span>`;
       }).join("")}</div></div>`).join("")}</div>
-    <button id="back" class="ink big" style="${box(28, 702, 610, 76)}">Back to the game</button>
+    <button id="back" class="ink big" style="${canQuit ? box(28, 702, 409, 76) : box(28, 702, 610, 76)}">Back to the game</button>
+    ${canQuit ? `<button id="quit" class="hold" style="${box(451, 702, 187, 76)}"><span>Quit game<small>hold for 2 seconds</small></span></button>` : ""}
     <button id="leave" style="${box(652, 702, 171, 76)}">Main menu</button>`);
   on("back", () => back());
+  onHold("quit", () => quitScreen(back));
   on("leave", () => homeScreen());
 }
 

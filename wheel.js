@@ -76,7 +76,7 @@ function startLanded(i) {
   const next = game.players[i + 1];
   const year = startYear(i);
   wheelStage(game.players[i].name, `${year} is your<br>starting year`, `
-    ${next ? `<div id="hand-over" class="corner" style="${box(24, 690, 210, 86)}"><span>Hand the phone to</span><div class="u ellipsis">${esc(next.name)}</div></div>` : ""}
+    ${next ? `<div id="hand-over" class="corner" style="${box(24, 690, 210, 86)}"><span>It's</span><div class="u ellipsis" style="font-size:${next.name.length > 6 ? 16 : 24}px">${esc(next.name)}'s</div><span>turn</span></div>` : ""}
     <button id="spin-next" class="ink big" style="${SPIN_BUTTON}">${next ? `My spin<small class="ellipsis">I'm ${esc(next.name)}</small>` : "Start<small>see everyone's year</small>"}</button>`);
   rest(year, Rules.monthDay(game.players[i].cards[0].date));
   on("spin-next", () => {
