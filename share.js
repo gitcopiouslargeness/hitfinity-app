@@ -1,6 +1,6 @@
 "use strict";
 
-// Everyone's years on their own phones. The game phone shows one code, a player scans it, and years.html opens there.
+// Everyone's years, won songs and results on their own phones. The game phone shows one code, a player scans it, and years.html opens there.
 // It is off until someone taps the button, and it is only for looking: nothing on those phones can change the game.
 // The game never waits for this. Without a connection it plays on, and the other phones catch up later.
 
@@ -12,19 +12,56 @@ const share = {
   timer: null,
   busy: false,
   problem: "",
+  earlier: null,
 };
 
 const canShare = () => Boolean(mailbox.link);
 const hasCode = () => canShare() && share.state?.host === mailbox.link.host && Date.now() - share.state.sentAt < SHARE_NIGHT_MS;
 const sharing = () => hasCode() && Boolean(share.state.sent); // Until the first one arrives, only the pop-up tries.
 
-// Names and the dates of the cards they won, all of which the table has seen. Never a title, or anything about a song that is still being guessed.
+const songOf = ({ title, artist, date }) => ({ title, artist, date });
+const guessOf = ({ date, result }, round) => ({ decade: date ? `${date.slice(0, 3)}0s` : null, right: result === "right", game: round });
+const counts = (turn, i) => turn.player === i && ["right", "wrong"].includes(turn.result); // When the dates couldn't tell, it was no guess.
+
+// What everyone won and guessed in the games before this one, tonight. A game that was thrown away isn't kept, so it isn't here.
+// It can't change during a game, so it is put together once.
+function earlierTonight() {
+  if (share.earlier?.started_at === game.started_at) return share.earlier.games;
+  const since = Date.parse(game.started_at) - SHARE_NIGHT_MS;
+  const titles = load("played") ?? {};
+  const games = (load("games") ?? []).filter((old) => old.started_at !== game.started_at && Date.parse(old.ended_at) > since).map(({ players, turns }) =>
+    players.map(({ name }, i) => {
+      const own = turns.filter((turn) => counts(turn, i));
+      const songs = own.filter((turn) => turn.result === "right" && titles[turn.song]).map((turn) => ({ ...PoolRules.readSong(titles[turn.song]), date: turn.date }));
+      return { name, turns: own, songs: songs.map(songOf) };
+    }));
+  share.earlier = { started_at: game.started_at, games };
+  return games;
+}
+
+// A player's songs and guesses of the night, oldest first. The phone knows players only by name, so two with the same name keep their order.
+function nightOf(i) {
+  const key = (player) => player.name.trim().toLowerCase();
+  const { cards } = game.players[i];
+  const named = (players) => players.filter((player) => key(player) === key(game.players[i]));
+  const nth = named(game.players).indexOf(game.players[i]);
+  const before = earlierTonight().map((players) => named(players)[nth]);
+  const own = game.turns.filter((turn) => counts(turn, i)); // A turn is added when its answer shows.
+  const won = own.map((turn) => turn.result === "right" && cards.find((card) => card.id === turn.song)).filter(Boolean);
+  return {
+    songs: [...before.flatMap((player) => player?.songs ?? []), ...won.map(songOf)],
+    guesses: [...before.flatMap((player, n) => (player?.turns ?? []).map((turn) => guessOf(turn, n))), ...own.map((turn) => guessOf(turn, before.length))],
+  };
+}
+
+// Names, the cards they won, and which guesses were right: all of it was on this screen before. Never anything about a song
+// that is still being guessed, whose turn it is, or a song nobody won.
 function tableContent() {
   if (!game) return share.state?.sent ? { ...JSON.parse(share.state.sent), over: true } : null;
   return {
     format: 1, kind: "table", target: game.target, over: game.screen === "win",
     // While the ball rolls, its year is already saved. It must not show up on a phone first.
-    players: game.players.map(({ name, cards, left }, i) => ({ name, left: Boolean(left), dates: i === game.spun ? [] : cards.map((card) => card.date) })),
+    players: game.players.map(({ name, cards, left }, i) => ({ name, left: Boolean(left), dates: i === game.spun ? [] : cards.map((card) => card.date), ...nightOf(i) })),
   };
 }
 
@@ -73,8 +110,8 @@ async function shareDialog() {
   }
   openDialog(`<div id="share"><div><h1>Years on your phone</h1>
       <p>Point your own phone's camera at this code, open the link, and tap your name.</p>
-      <p>You'll see your years, and new ones as you win them. The code works for every game tonight.</p>
-      <p>Whoever scans it can see everyone's name and years.</p></div>
+      <p>You'll see your years, the songs you won, how you're doing, and who's ahead. The code works for every game tonight.</p>
+      <p>Whoever scans it can see everyone's name, years, won songs and guesses.</p></div>
     ${Qr.svg(shareLink(), "Code for your phone's camera")}</div>
     <button id="share-close" class="ink wide">Back to the game</button>`, close);
 }

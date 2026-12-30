@@ -233,7 +233,7 @@ function askThenStart(test) {
   if (load("agreed")) return checkGame();
   openDialog(`<h1>Songs play through YouTube</h1>
     <p>To play, you agree to the <a href="https://www.youtube.com/t/terms">YouTube Terms of Service</a>. YouTube handles your data as the <a href="https://policies.google.com/privacy">Google Privacy Policy</a> says.</p>
-    <p>Hitfinity keeps names, results and heard songs on this phone. They leave it only for your Mac: in a file you send, or locked, if you connect the two. Names and years also go, locked, to players who scan the code for their own phone, if you show it.</p>
+    <p>Hitfinity keeps names, results and heard songs on this phone. They leave it only for your Mac: in a file you send, or locked, if you connect the two. Names, years, won songs and guesses also go, locked, to players who scan the code for their own phone, if you show it.</p>
     <button id="agree" class="ink wide">I agree</button><button id="not-now" class="wide">Not now</button>`, {
     agree: () => { localStorage.setItem("agreed", JSON.stringify(new Date().toISOString())); checkGame(); },
     "not-now": () => dialog.close(),

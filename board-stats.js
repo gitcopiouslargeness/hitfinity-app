@@ -124,7 +124,7 @@ const BoardStats = (() => {
     return rows.length > 1 && rows[0].average > rows.at(-1).average ? { strong: rows[0].decade, shaky: rows.at(-1).decade } : null;
   }
 
-  return { RANKED, CLUTCH, CROWN, TIMED, read, against, extremes, average, show, tally, right };
+  return { RANKED, CLUTCH, CROWN, TIMED, read, against, extremes, average, show, tally, right, streak };
 })();
 
 if (typeof module !== "undefined") module.exports = BoardStats;
