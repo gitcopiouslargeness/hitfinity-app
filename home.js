@@ -117,8 +117,7 @@ function playOpening(draw) {
 
 // Whoever won the last finished game. Test games are never kept, so they don't count.
 function champion() {
-  const last = load("games")?.at(-1);
-  const winner = last?.players?.[last.winner];
+  const winner = (load("games") ?? []).map((one) => one.players?.[one.winner]).filter(Boolean).at(-1); // A game can end with no winner.
   return winner ? `Reigning champ: <b>${esc(winner.name)}, ${plural(winner.cards.length, "card")}</b>` : "";
 }
 
@@ -141,7 +140,7 @@ function homeScreen({ note = "", opens = false } = {}) {
   stage("home", `${RECORD}
     <h1 class="rise" style="${box(28, 344, 795, 104)}font-size:88px;line-height:104px;text-align:center">Hitfinity</h1>
     <p id="champion" class="rise" role="status" style="${box(28, 450, 795, 36)}font-size:25px;text-align:center">${note ? esc(note) : champion()}</p>
-    ${paused ? `<button id="continue" class="ink big rise" style="${box(28, 504, 540, 168)}font-size:50px">Continue<small style="font-size:22px">${esc(active().name)}'s turn, first to ${game.target}</small></button>
+    ${paused ? `<button id="continue" class="ink big rise" style="${box(28, 504, 540, 168)}font-size:50px">Continue<small style="font-size:22px">${isHere(active()) ? `${esc(active().name)}'s turn, first` : "First"} to ${game.target}</small></button>
       <button id="new-game" class="big rise" style="${box(583, 504, 240, 168)}">New game</button>`
     : `<button id="new-game" class="ink big rise" style="${box(28, 504, 795, 168)}font-size:58px">New game</button>`}
     ${mailbox.state.leaderboard ? `<button id="leaderboard" class="rise" style="${box(28, 688, 390, 82)}font-size:25px">Leaderboard</button>` : ""}

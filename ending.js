@@ -195,7 +195,7 @@ function drawEnding(context, t, winner, others) {
 function winScreen(message = "") {
   const { name } = game.players[game.winner];
   const line = winningLine();
-  const lanes = game.players.map((player, i) => ({ name: esc(player.name.slice(0, count() > 6 ? 8 : 10)), cards: player.cards.length, color: COLORS[i] })).sort((a, b) => b.cards - a.cards);
+  const lanes = game.players.map((player, i) => ({ name: esc(player.name.slice(0, count() > 6 ? 8 : 10)), cards: player.cards.length, color: player.left ? GONE : COLORS[i], left: Boolean(player.left) })).sort((a, b) => a.left - b.left || b.cards - a.cards);
   const columns = lanes.length <= 5 ? lanes.length : Math.ceil(lanes.length / 2);
   const longest = Math.max(...lanes.map((lane) => lane.name.length + String(lane.cards).length + 1));
   const size = Math.min(20, Math.floor(755 / columns / (longest + 0.8)));
@@ -219,7 +219,7 @@ function winScreen(message = "") {
   const canvas = document.getElementById("ending");
   const typed = document.getElementById("credits-line");
   const context = canvas.getContext("2d");
-  const others = game.players.flatMap((_, i) => (i === game.winner ? [] : [COLORS[i]]));
+  const others = game.players.flatMap((player, i) => (i === game.winner || player.left ? [] : [COLORS[i]]));
   const paint = () => {
     const t = still ? 1e4 : performance.now() - ending.began;
     drawEnding(context, t, COLORS[game.winner], others);

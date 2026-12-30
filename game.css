@@ -8,7 +8,7 @@
 body { margin: 0; min-height: 100dvh; overflow: hidden; background: #cf9d73; color: var(--ink); font: 700 18px/1.3 "DM Sans", system-ui, sans-serif; }
 body[data-screen="dj"], body[data-screen="player"] { background: #abb27c; }
 body[data-screen="reveal"], body[data-screen="pool"], body[data-screen="pool-home"] { background: #dcab55; }
-body[data-screen="table"] { background: #93b5af; }
+body[data-screen="table"], body[data-screen="players"] { background: #93b5af; }
 body[data-screen="moment"] { background: var(--ink); color: #fff; }
 
 /* Laid out at 851 x 800, like ux-mockup.html, then scaled to fit the screen. */
@@ -94,6 +94,24 @@ button:disabled { opacity: .42; cursor: default; }
 .first span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .first b { font-size: 28px; line-height: 1; }
 .first b small { display: block; font-size: 15px; margin-top: 3px; }
+
+.gone { opacity: .55; }
+
+/* leaving the game and coming back */
+#seats { display: grid; gap: 6px; grid-auto-rows: minmax(0, 84px); }
+.seat { display: grid; grid-template-columns: 1fr 300px; gap: 10px; background: #ffffff38; border-radius: 18px; }
+.seat.gone { opacity: 1; background: #00000014; }
+.seat .name { background: none; text-align: left; border-radius: 18px; font-size: 24px; line-height: 1.1; display: flex; flex-direction: column; justify-content: center; padding: 0 16px; }
+.seat .name:disabled { opacity: 1; }
+.seat.gone .name { opacity: .5; }
+.seat .name small { font-size: 16px; }
+.seat .act { font-size: 20px; line-height: 1.1; padding: 0 14px; border-radius: 18px; }
+.seat .act small { display: block; font-size: 15px; }
+.hold { position: relative; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
+#stage > .hold { position: absolute; }
+.hold::before { content: ""; position: absolute; inset: 0; background: #b23a2a; transform: scaleX(0); transform-origin: 0 50%; }
+.hold.holding::before { transform: none; transition: transform 2s linear; }
+.hold > span { position: relative; pointer-events: none; }
 
 /* how a shared year was settled */
 #same-year { background: var(--paper); border-radius: 20px; padding: 10px 16px; font-size: 19px; line-height: 1.25; display: flex; flex-direction: column; justify-content: space-between; }

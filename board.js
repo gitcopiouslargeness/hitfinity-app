@@ -122,10 +122,11 @@ function gamesBand() {
   const { games } = stats;
   const last = games.at(-1);
   const { turns, known } = tallyIn(last, last.winner);
+  const winnerOf = (game) => (game.winner === null ? "Nobody" : esc(game.players[game.winner].name));
   const earlier = games.slice(0, -1).map((game, i) => ({ game, i })).reverse().slice(0, 10);
-  return `<section class="band clay"><h2>Last game</h2><p>${dayOf(last.day)}, first to ${last.target}. <b>${esc(last.players[last.winner].name)} won${known ? `, going ${tally(turns)}` : ""}.</b></p>
+  return `<section class="band clay"><h2>Last game</h2><p>${dayOf(last.day)}, first to ${last.target}. <b>${winnerOf(last)} won${last.winner !== null && known ? `, going ${tally(turns)}` : ""}.</b></p>
     <button class="button" data-game="${games.length - 1}">See the picture</button>
-    ${earlier.length ? `<h3>Earlier games</h3><div>${earlier.map(({ game, i }) => `<button class="game" data-game="${i}"><span>${dayOf(game.day)}, first to ${game.target}</span><b>${esc(game.players[game.winner].name)} won</b></button>`).join("")}</div>` : ""}
+    ${earlier.length ? `<h3>Earlier games</h3><div>${earlier.map(({ game, i }) => `<button class="game" data-game="${i}"><span>${dayOf(game.day)}, first to ${game.target}</span><b>${winnerOf(game)} won</b></button>`).join("")}</div>` : ""}
     <p>${plural(games.length, "game")}, ${plural(stats.players.length, "player")} and ${plural(stats.turns.length, "guess").replace(/guesss$/, "guesses")} so far.</p></section>`;
 }
 
@@ -173,9 +174,9 @@ async function pictureView(index) {
   main.innerHTML = `<section class="band ochre message"><button class="back" data-back>Leaderboard</button><p id="drawing">Drawing the picture...</p></section>`;
   const tallies = game.players.map((_, i) => tallyIn(game, i));
   const byName = (name) => stats.players.find((one) => one.key === name.trim().toLocaleLowerCase("en"));
-  const winner = byName(game.players[game.winner].name);
+  const winner = game.winner === null ? null : byName(game.players[game.winner].name);
   const facts = [];
-  if (tallies[game.winner].known && tallies[game.winner].turns.length) facts.push([show(BoardStats.average(tallies[game.winner].turns)), "average,", tally(tallies[game.winner].turns)]);
+  if (game.winner !== null && tallies[game.winner].known && tallies[game.winner].turns.length) facts.push([show(BoardStats.average(tallies[game.winner].turns)), "average,", tally(tallies[game.winner].turns)]);
   if (index === stats.games.length - 1 && winner?.turns.length) facts.push([show(winner.average), "average over", "all games"]);
   const blob = await drawGame(game, (player) => (byName(player.name) ? colorOf(byName(player.name)) : "#fff8ea"), { day: dayOf(game.day), facts, tallies: tallies.map(({ turns, known }) => (known ? tally(turns) : "")) });
   if (!document.getElementById("drawing")) return; // Someone went back meanwhile.
@@ -184,7 +185,7 @@ async function pictureView(index) {
   const file = new File([blob], `hitfinity-${game.day}.png`, { type: "image/png" });
   const canShare = navigator.canShare?.({ files: [file] });
   main.innerHTML = `<section class="band ochre message"><button class="back" data-back>Leaderboard</button>
-    <img class="picture" src="${pictureUrl}" width="1080" height="1350" alt="${esc(`${game.players[game.winner].name} wins. ${game.players.map((player) => `${player.name} ${player.cards}`).join(", ")}`)}" style="height:auto">
+    <img class="picture" src="${pictureUrl}" width="1080" height="1350" alt="${esc(`${game.winner === null ? "No winner" : `${game.players[game.winner].name} wins`}. ${game.players.map((player) => `${player.name} ${player.cards}`).join(", ")}`)}" style="height:auto">
     ${canShare ? '<button class="button" id="share">Send the picture</button>' : `<a class="button" id="save" href="${pictureUrl}" download="${file.name}" style="text-decoration:none">Save the picture</a>`}</section>`;
   document.getElementById("share")?.addEventListener("click", () => navigator.share({ files: [file] }).catch(() => {})); // Closing the share sheet isn't an error.
 }

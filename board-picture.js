@@ -19,13 +19,13 @@ async function drawGame(game, colorOf, record) {
     c.fillText(text, x, y);
   };
   const order = game.players.map((player, i) => ({ ...player, i })).sort((a, b) => (b.i === game.winner) - (a.i === game.winner) || b.cards - a.cards || a.name.localeCompare(b.name));
-  const winner = order[0];
+  const winner = game.winner === null ? null : order[0]; // Everyone but one player left.
 
   c.fillStyle = "#dcab55";
   c.fillRect(0, 0, PICTURE.width, PICTURE.height);
   write("Hitfinity", 60, 70, { font: (s) => plain(s, 800), size: 34, color: INK });
   write(`${record.day}, first to ${game.target}`, 1020, 70, { font: (s) => plain(s, 800), size: 34, color: INK, align: "right" });
-  write(`${winner.name.toUpperCase()} WINS`, 60, 190, { font: pixel, size: 116, color: INK, most: 960 });
+  write(winner ? `${winner.name.toUpperCase()} WINS` : "NO WINNER", 60, 190, { font: pixel, size: 116, color: INK, most: 960 });
 
   // The race, as on the game's own screen: one groove for each player, and a full turn is the winning number.
   const [X, Y, R] = [360, 582, 298];
@@ -42,7 +42,7 @@ async function drawGame(game, colorOf, record) {
   });
   c.fillStyle = "#fff";
   c.fillRect(X - 5, Y - R + 4, 10, order.length * gap + 14);
-  disc(48, colorOf(winner));
+  disc(48, winner ? colorOf(winner) : "#fff8ea");
   disc(8, INK);
 
   let y = 370;
@@ -59,7 +59,7 @@ async function drawGame(game, colorOf, record) {
     const at = 1135 + (row - (order.length - 1) / 2) * step;
     const size = Math.min(32, step * 0.6);
     write(player.name.toUpperCase(), 60, at, { font: pixel, size, color: colorOf(player), most: 340 });
-    write(`${player.cards} ${player.cards === 1 ? "card" : "cards"}`, 440, at, { font: plain, size, color: PAPER });
+    write(`${player.cards} ${player.cards === 1 ? "card" : "cards"}${player.left ? ", left early" : ""}`, 440, at, { font: plain, size, color: PAPER });
     write(record.tallies[player.i], 1020, at, { font: plain, size, color: PAPER, align: "right" });
   });
   return new Promise((resolve) => canvas.toBlob(resolve, "image/png"));

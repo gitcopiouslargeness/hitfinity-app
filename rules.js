@@ -28,7 +28,14 @@ const Rules = (() => {
     return checks.includes(null) ? "unsettled" : "right";
   }
 
-  const djFor = (active, count) => (active - 1 + count) % count;
+  // Whoever just finished a turn, or the nearest player before them who is still here. Never the guesser.
+  function djFor(active, count, last = active - 1, here = []) {
+    for (let back = 0; back < count; back++) {
+      const i = (last - back + count) % count;
+      if (i !== active && here[i] !== false) return i;
+    }
+    return null;
+  }
 
   const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   const yearOf = (date) => date.slice(0, 4);
@@ -82,14 +89,29 @@ const Rules = (() => {
 
   // Whose turn it is next, or who won. Like baseball, a round is finished after someone reaches the target, so everyone
   // gets the same number of turns. Turns that can't even tie are skipped. A tie goes to extra rounds between those tied.
-  // counts holds each player's cards, contenders the players still in it, in turn order.
-  function afterTurn({ target, active, contenders, extra }, counts) {
-    const most = Math.max(...contenders.map((i) => counts[i]));
-    const left = contenders.filter((i) => i > active && (most < target || counts[i] + 1 >= most));
-    if (left.length) return { active: left[0], contenders, extra };
-    if (most < target) return { active: contenders[0], contenders, extra };
-    const tied = contenders.filter((i) => counts[i] === most);
-    return tied.length === 1 ? { winner: tied[0] } : { active: tied[0], contenders: tied, extra: extra + 1 };
+  // counts holds each player's cards, contenders the players still in it, in turn order. here is false for a player who
+  // left the game: they are skipped, their cards don't count, and they keep their place in case they come back.
+  function afterTurn({ target, active, contenders, extra }, counts, here = []) {
+    const inIt = stillIn(contenders, here, counts.length);
+    const most = Math.max(...inIt.map((i) => counts[i]));
+    const tied = inIt.filter((i) => counts[i] === most);
+    if (inIt.some((i) => contenders.includes(i))) {
+      if (extra && inIt.length === 1) return { winner: inIt[0] }; // The others in the tie left.
+      // Someone who came back can already have enough cards. They wait while the others finish the round.
+      const waits = (i) => counts[i] === most && (!extra || tied.length === 1);
+      const next = inIt.find((i) => i > active && (most < target || (counts[i] + 1 >= most && !waits(i))));
+      if (next !== undefined) return { active: next, contenders, extra };
+    }
+    if (most < target) return { active: inIt[0], contenders: counts.map((_, i) => i), extra: 0 };
+    if (tied.length === 1) return { winner: tied[0] };
+    return { active: tied[0], contenders: counts.map((_, i) => i).filter((i) => tied.includes(i) || (here[i] === false && counts[i] >= most)), extra: extra + 1 };
+  }
+
+  // Who can still win. If everyone in the extra innings left, that is everyone who is still here.
+  function stillIn(contenders, here, count) {
+    const present = Array.from({ length: count }, (_, i) => i).filter((i) => here[i] !== false);
+    const inIt = present.filter((i) => contenders.includes(i));
+    return inIt.length ? inIt : present;
   }
 
   // Plays the game many times over to see how many songs it takes. Guesses miss by a typical 4 years over 60.
@@ -112,7 +134,7 @@ const Rules = (() => {
     return { minutes: (usual * SECONDS_PER_SONG) / 60, songs: Math.ceil((long * SPARE) / 5) * 5 };
   }
 
-  return { makeClip, compareDates, judge, djFor, afterTurn, yearOf, monthDay, sameYear, clipOf, canPlay, pick, estimate };
+  return { makeClip, compareDates, judge, djFor, afterTurn, stillIn, yearOf, monthDay, sameYear, clipOf, canPlay, pick, estimate };
 })();
 
 if (typeof module !== "undefined") module.exports = Rules;

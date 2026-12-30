@@ -46,13 +46,14 @@ const BoardStats = (() => {
     const all = [];
     games.forEach((game, g) => {
       const cards = game.players.map(() => 1);
-      const people = game.players.map(({ name, cards: held }, i) => {
+      const people = game.players.map(({ name, cards: held, left }, i) => {
         if (isGuest(name)) return null;
         const key = keyOf(name);
         if (!players.has(key)) players.set(key, { key, color: players.size, turns: [], games: [] });
         const player = players.get(key);
         player.name = name.trim(); // As it was typed last.
-        player.games.push({ game: g, cards: held, won: game.winner === i });
+        // Leaving isn't a loss, and neither is a game that ended with no winner. The guesses still count.
+        if (!left && game.winner !== null) player.games.push({ game: g, cards: held, won: game.winner === i });
         return player;
       });
       // The oldest games kept only right guesses, which would make every average too high.

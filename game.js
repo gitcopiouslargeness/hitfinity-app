@@ -6,6 +6,7 @@ const LIMITS = { players: [2, 10], target: [3, 20] };
 const COLORS = ["#dd8660", "#e9b44c", "#8fc4bd", "#fff3dc", "#aebc6c", "#c690b4", "#86a5d6", "#c9503f", "#4f9a63", "#7f6bd1"];
 const setup = { names: [], players: 4, target: 10, ...load("setup"), explicit: false }; // Explicit starts off each time.
 setup.names = Array.from({ length: LIMITS.players[1] }, (_, i) => setup.names[i] ?? ""); // Setups saved before the limit was 10 hold 8 names.
+const GONE = "#8c8594"; // For players who left the game.
 const PLACE_MS = 45_000; // To place a song, once it has played.
 const COUNTDOWN = 5; // The last seconds, shown large and ticked out loud.
 let game = load("game"); // The song being guessed stays encoded in here until it is revealed.
@@ -24,11 +25,16 @@ function go(screenName) {
 
 const count = () => game.players.length;
 const active = () => game.players[game.active];
-const dj = () => game.players[game.dj ?? Rules.djFor(game.active, count())]; // Whoever just finished a turn.
+const isHere = (player) => !player.left; // Someone who left keeps their seat and cards, and can come back.
+const present = () => game.players.filter(isHere);
+const isAlone = () => present().length === 1;
+const dj = () => game.players[Rules.djFor(game.active, count(), game.dj ?? game.active - 1, game.players.map(isHere))]; // Whoever just finished a turn.
 const toGo = (player) => Math.max(0, game.target - player.cards.length);
 const standing = (player) => plural(player.cards.length, "card") + (toGo(player) ? `, ${toGo(player)} to go` : "");
-const mostCards = () => Math.max(...game.contenders.map((i) => game.players[i].cards.length));
-const upNext = () => Rules.afterTurn(game, game.players.map((player) => player.cards.length));
+const contending = () => Rules.stillIn(game.contenders, game.players.map(isHere), count());
+const mostCards = () => Math.max(...contending().map((i) => game.players[i].cards.length));
+const upNext = () => Rules.afterTurn(game, game.players.map((player) => player.cards.length), game.players.map(isHere));
+const goesAgain = () => game.result === "unsettled" && isHere(active());
 const currentSong = () => PoolRules.readSong(game.song);
 
 // Every game screen is drawn on the 851 x 800 stage.
@@ -43,7 +49,7 @@ function keepResult() {
   if (game.test || game.kept) return;
   game.kept = true;
   const { started_at, ended_at, target, extra, winner, turns, rebuilt = false } = game;
-  const players = game.players.map(({ name, cards }) => ({ name, cards: cards.map(({ id, date }) => ({ id, date })) }));
+  const players = game.players.map(({ name, cards, left }) => ({ name, cards: cards.map(({ id, date }) => ({ id, date })), ...(left && { left }) }));
   localStorage.setItem("games", JSON.stringify([...(load("games") ?? []), {
     id: crypto.randomUUID(), started_at, ended_at: ended_at ?? new Date().toISOString(), target, extra, winner, players, turns, rebuilt,
   }]));
@@ -238,11 +244,13 @@ function askThenStart(test) {
 function firstScreen() {
   stage("table", `
     <h1 style="${box(28, 28, 795, 50)}font-size:38px">Everyone's starting year</h1>
+    <button id="players" style="${box(693, 24, 130, 52)}font-size:19px">Players</button>
     <p style="${box(28, 80, 795, 28)}font-size:20px">Copy yours onto a real card, with the month. It counts toward the ${game.target} you need.</p>
-    <div class="rows ${count() > 8 ? "many" : ""}" style="${box(28, 118, 795, 540)}">${game.players.map(({ name, cards: [card] }) =>
-      `<div><div class="who ellipsis">${esc(name)}</div><div class="first"><b>${Rules.yearOf(card.date)}<small>${Rules.monthDay(card.date)}</small></b><span>${isStart(card) ? "Starting card" : `${esc(card.title)}, ${esc(card.artist)}`}</span></div></div>`).join("")}</div>
-    ${handOver(active().name, 676, 98)}`);
-  on("next", () => { holdStill(); nextSong(); });
+    <div class="rows ${count() > 8 ? "many" : ""}" style="${box(28, 118, 795, 540)}">${game.players.map(({ name, cards: [card], left }) =>
+      `<div class="${left ? "gone" : ""}"><div class="who ellipsis">${esc(name)}</div><div class="first"><b>${Rules.yearOf(card.date)}<small>${Rules.monthDay(card.date)}</small></b><span>${left ? "Left the game" : isStart(card) ? "Starting card" : `${esc(card.title)}, ${esc(card.artist)}`}</span></div></div>`).join("")}</div>
+    ${isAlone() ? aloneStep(676, 98) : handOver(active().name, 676, 98)}`);
+  on("next", () => { if (isAlone()) return playersScreen(firstScreen); holdStill(); nextSong(); });
+  on("players", () => playersScreen(firstScreen));
 }
 
 // ---------- the DJ plays ----------
@@ -320,7 +328,8 @@ function gapLabel(cards, gap) {
 }
 
 function queue() {
-  const { contenders, active: now } = game;
+  const { active: now } = game;
+  const contenders = contending();
   const order = [...contenders.filter((i) => i > now), ...contenders.filter((i) => i < now)].map((i) => game.players[i]);
   const more = order.length > 8 ? order.length - 7 : 0; // A longer list would run under the record.
   return `<button id="queue" class="queue" aria-label="See the table"><span>Next</span>${order.slice(0, more ? 7 : 8).map((player, i) =>
@@ -472,7 +481,7 @@ const RESULTS = {
 
 // One groove for each player. The first to reach the white line wins.
 function race(x, y, size) {
-  const lanes = game.players.map((player, i) => ({ name: esc(player.name.slice(0, 8)), cards: player.cards.length, color: COLORS[i] })).sort((a, b) => b.cards - a.cards);
+  const lanes = game.players.map((player, i) => ({ name: esc(player.name.slice(0, 8)), cards: player.cards.length, color: player.left ? GONE : COLORS[i], left: Boolean(player.left) })).sort((a, b) => a.left - b.left || b.cards - a.cards);
   const few = lanes.length <= 6;
   const [gap, thick, font] = few ? [32, 26, 19] : lanes.length <= 8 ? [24, 19, 17] : [20, 16, 15];
   return `<svg style="${box(x, y, size, size)}" viewBox="0 0 564 564" role="img" aria-label="First to ${game.target} wins: ${lanes.map((l) => `${l.name} ${l.cards}`).join(", ")}"><circle cx="282" cy="282" r="280" fill="#17131a"/>
@@ -484,16 +493,16 @@ function race(x, y, size) {
       return `<circle cx="282" cy="282" r="${r}" fill="none" stroke="#352c3a" stroke-width="2"/><path d="M282 ${282 - r}A${r} ${r} 0 ${done > game.target / 2 ? 1 : 0} 1 ${endX} ${endY}" fill="none" stroke="${color}" stroke-width="${thick}"/><circle cx="${endX}" cy="${endY}" r="${thick / 2 + 2}" fill="${color}"/>`;
     }).join("")}
     <rect x="277" y="4" width="10" height="${lanes.length * gap + 6}" fill="#fff"/>
-    ${lanes.map(({ name, cards, color }, i) => {
-      const won = cards >= game.target;
+    ${lanes.map(({ name, cards, color, left }, i) => {
+      const won = !left && cards >= game.target;
       return `<text x="270" y="${31 + i * gap}" text-anchor="end" fill="${won ? "#17131a" : color}" stroke="${won ? "none" : "#17131a"}" stroke-width="6" paint-order="stroke" style="font:800 ${font}px DM Sans,sans-serif">${name} ${cards}</text>`;
     }).join("")}
     <circle cx="282" cy="282" r="${few ? 58 : 52}" fill="${lanes[0].color}"/><circle cx="282" cy="282" r="8" fill="#17131a"/></svg>`;
 }
 
 function leaderText() {
-  const most = Math.max(...game.players.map((player) => player.cards.length));
-  const leaders = game.players.filter((player) => player.cards.length === most).map((player) => esc(player.name));
+  const most = Math.max(...present().map((player) => player.cards.length));
+  const leaders = present().filter((player) => player.cards.length === most).map((player) => esc(player.name));
   if (most >= game.target) return leaders.length === 1 ? `${leaders[0]} has ${most}` : `${leaders.length === 2 ? leaders.join(" and ") : `${leaders.length} players`} are tied at ${most}`;
   const who = leaders.length > 2 ? `${leaders.length} tied in front` : leaders.length === 2 ? `${leaders.join(" and ")} lead` : `${leaders[0]} leads`;
   return `${who}, ${game.target - most} to go`;
@@ -501,8 +510,9 @@ function leaderText() {
 
 // A headline and a line about where the game stands after this turn.
 function news() {
+  if (isAlone()) return [`Only ${esc(present()[0].name)} is left`, "Bring someone back, or end the game."];
   if (mostCards() < game.target) return [`First to ${game.target} wins`, leaderText()];
-  if (game.result === "unsettled") return [game.extra ? "Extra innings" : "Last chance", leaderText()];
+  if (goesAgain()) return [game.extra ? "Extra innings" : "Last chance", leaderText()];
   const next = upNext();
   if (next.winner !== undefined) return [`${esc(game.players[next.winner].name)} wins!`, "Nobody can catch up"];
   const name = esc(game.players[next.active].name);
@@ -518,8 +528,11 @@ function handOver(name, y, height) {
     <button class="ink big" id="next" style="${box(430, y, 393, height)}font-size:${name.length > 8 ? 24 : 32}px">I'm ${esc(name)}. <br>Start my turn</button>`;
 }
 
+const aloneStep = (y, height) => `<button class="ink big" id="next" style="${box(28, y, 795, height)}font-size:28px">Bring someone back,<br>or end the game</button>`;
+
 function nextStep(y, height) {
-  const next = game.result === "unsettled" ? null : upNext();
+  if (isAlone()) return aloneStep(y, height);
+  const next = goesAgain() ? null : upNext();
   if (next && next.winner === undefined && next.active !== game.active) return handOver(game.players[next.active].name, y, height);
   return `<button class="ink big" id="next" style="${box(28, y, 795, height)}font-size:32px">${next?.winner === undefined ? `${esc(active().name)} goes again` : "See the winner"}</button>`;
 }
@@ -533,18 +546,19 @@ function bigMoment(extraBefore) {
   const cards = plural(most, "card");
   const name = active().name;
   if (game.extra > extraBefore) {
-    const tied = game.contenders.map((i) => game.players[i].name);
+    const tied = contending().map((i) => game.players[i].name);
     const who = tied.length > 3 ? `${tied.length} players` : listNames(tied);
     return [game.extra === 1 ? "It's a tie!" : "Still tied!", `${who} have ${cards} each.`, `Extra innings: one more turn each. ${name} goes first.`];
   }
+  if (most < game.target) game.lastLicks = false; // Also when the player with enough cards left the game.
   if (game.extra || game.lastLicks || most < game.target) return null;
   game.lastLicks = true; // Said once. After that, each player's own screen says it's their last chance.
   save();
-  const leader = game.players.find((player) => player.cards.length === most).name;
-  const chasing = game.contenders.filter((i) => i >= game.active && game.players[i].cards.length + 1 >= most).map((i) => game.players[i].name);
+  const leaders = present().filter((player) => player.cards.length === most).map((player) => player.name); // Two when one came back.
+  const chasing = contending().filter((i) => i >= game.active && game.players[i].cards.length + 1 === most).map((i) => game.players[i].name);
   const chance = chasing.length === 1 ? `${name} needs this song to tie.`
     : `${chasing.length > 3 ? `${chasing.length} players` : listNames(chasing)} can still tie. ${name} goes first.`;
-  return ["Last licks!", `${leader} has ${cards}.`, chance];
+  return ["Last licks!", `${listNames(leaders)} ${leaders.length > 1 ? "have" : "has"} ${cards}.`, chance];
 }
 
 // Big and silent. Only a tap moves on, and its button is nowhere near the DJ's, so a double tap can't start the video.
@@ -558,9 +572,10 @@ function momentScreen([headline, ...lines]) {
 }
 
 function advance() {
+  if (isAlone()) return playersScreen(revealScreen);
   holdStill();
   const extraBefore = game.extra;
-  if (game.result !== "unsettled") {
+  if (!goesAgain()) {
     const next = upNext();
     if (next.winner === undefined) next.dj = game.active;
     Object.assign(game, next);
@@ -602,6 +617,7 @@ function revealScreen() {
   const { title, artist, date } = game.revealed;
   const long = title.length + artist.length > 60;
   const tie = Boolean(game.sameYear);
+  const canChange = !isWon() || present().length < count(); // Once it's won, only a mistake can be undone.
   stage("reveal", `
     <h1 style="${box(28, 30, 380, 84)}font-size:30px;display:flex;align-items:center">${esc(RESULTS[game.result](active().name))}</h1>
     <div style="${box(28, tie ? 112 : 128, 380, tie ? 356 : 474)}overflow:hidden">
@@ -612,10 +628,79 @@ function revealScreen() {
     ${tie ? race(484, 20, 290) : race(424, 24, 410)}
     ${tie ? sameYearBox() : ""}
     <div style="${tie ? box(424, 318, 410, 150) : box(424, 444, 410, 160)}text-align:center"><div class="u" id="headline" style="font-size:${headline.length > 20 ? 20 : 25}px">${headline}</div><div id="detail" style="font-size:${detail.length > 40 ? 17 : 20}px;line-height:1.2;margin-top:6px">${detail}</div>
-      <button id="table" style="height:52px;margin-top:10px;font-size:18px;padding:0 24px">See the table</button></div>
+      <button id="table" style="height:52px;margin-top:10px;font-size:18px;padding:0 24px">See the table</button>
+      ${canChange ? '<button id="players" style="height:52px;margin:10px 0 0 6px;font-size:18px;padding:0 24px">Players</button>' : ""}</div>
     ${tie ? nextStep(650, 124) : nextStep(626, 148)}`);
   on("next", advance);
   on("table", () => tableScreen(revealScreen));
+  if (canChange) on("players", () => playersScreen(revealScreen));
+}
+
+// ---------- leaving the game and coming back ----------
+
+const HOLD_MS = 2000;
+const isWon = () => game.screen === "reveal" && !isAlone() && !goesAgain() && upNext().winner !== undefined;
+
+// Only between turns: from the screens that say who gets the phone next.
+function playersScreen(back, { chosen = null, message = "" } = {}) {
+  const alone = isAlone();
+  const canLeave = !alone && !isWon();
+  const text = message || (alone ? "Bring someone back, or end the game with no winner."
+    : canLeave ? "Someone has to go? Tap their name." : "The game is won. You can still bring someone back.");
+  stage("players", `
+    <h1 style="${box(28, 28, 795, 50)}font-size:38px">${alone ? `Only ${esc(present()[0].name)} is left` : "Players"}</h1>
+    <p id="players-text" role="status" style="${box(28, 84, 795, 30)}font-size:20px">${esc(text)}</p>
+    <div id="seats" style="${box(28, 124, 795, 560)}">${game.players.map((player, i) => `<div class="seat ${player.left ? "gone" : ""}">
+      <button class="name" data-seat="${i}" aria-expanded="${chosen === i}" ${player.left || !canLeave ? "disabled" : ""}><span class="ellipsis">${esc(player.name)}</span><small>${player.left ? `Left with ${plural(player.cards.length, "card")}` : standing(player)}</small></button>
+      ${player.left ? `<button class="act" data-return="${i}">Bring back</button>` : chosen === i && canLeave ? '<button id="leave-game" class="act ink hold"><span>Leave the game<small>hold for 2 seconds</small></span></button>' : ""}</div>`).join("")}</div>
+    ${alone ? `<button id="end-game" class="ink big hold" style="${box(28, 702, 560, 76)}"><span>End game<small>hold for 2 seconds</small></span></button>
+      <button id="back" style="${box(602, 702, 221, 76)}">Back</button>`
+    : `<button id="back" class="ink big" style="${box(28, 702, 795, 76)}">Back to the game</button>`}`);
+  onAll("[data-seat]", ({ dataset }) => playersScreen(back, { chosen: Number(dataset.seat) === chosen ? null : Number(dataset.seat) }));
+  onAll("[data-return]", ({ dataset }) => setLeft(Number(dataset.return), false, back));
+  onHold("leave-game", () => setLeft(chosen, true, back));
+  onHold("end-game", endWithoutWinner);
+  on("back", () => back());
+}
+
+function setLeft(i, left, back) {
+  const player = game.players[i];
+  player.left = left;
+  if (game.screen === "first") game.active = game.players.findIndex(isHere); // Nobody has had a turn yet.
+  save();
+  playersScreen(back, { message: left ? `${player.name} left the game. ${isAlone() ? "Bring someone back, or end the game with no winner." : "Bring back works until the game ends."}` : `${player.name} is back, with ${plural(player.cards.length, "card")}.` });
+}
+
+// Two seconds with a finger on the button. Letting go, or sliding off it, stops it.
+function onHold(id, done) {
+  const button = document.getElementById(id);
+  if (!button) return;
+  let timer = null;
+  const stop = () => {
+    clearTimeout(timer);
+    timer = null;
+    button.classList.remove("holding");
+  };
+  const start = () => {
+    if (timer !== null) return;
+    button.classList.add("holding");
+    timer = setTimeout(() => { stop(); if (button.isConnected && !document.hidden) done(); }, HOLD_MS);
+  };
+  button.addEventListener("pointerdown", (event) => { if (event.isPrimary && event.button === 0) start(); });
+  for (const name of ["pointerup", "pointercancel", "pointerleave", "keyup", "blur"]) button.addEventListener(name, stop);
+  button.addEventListener("keydown", (event) => { if (event.key === "Enter" || event.key === " ") start(); });
+  button.addEventListener("contextmenu", (event) => event.preventDefault()); // A long press opens a menu on Android.
+}
+
+// Nobody wins just because the others went home. The guesses still count.
+function endWithoutWinner() {
+  game.winner = null;
+  if (game.turns.length) keepResult();
+  letSpeakerSleep();
+  game = null;
+  save();
+  homeScreen({ note: "The game ended with no winner." });
+  syncSoon();
 }
 
 // ---------- the table: everyone's row ----------
@@ -626,8 +711,8 @@ function tableScreen(back) {
   stage("table", `
     <h1 style="${box(28, 28, 500, 50)}font-size:38px">The table</h1>
     <p style="${box(500, 34, 323, 40)}text-align:right;font-size:20px">First to ${game.target} wins</p>
-    <div class="rows ${size}" style="${box(28, 88, 795, 600)}">${game.players.map(({ name, cards }, i) => `<div class="${i === game.active ? "active" : ""}">
-      <div class="who"><div class="ellipsis">${esc(name)}</div><small>${standing({ cards })}</small></div>
+    <div class="rows ${size}" style="${box(28, 88, 795, 600)}">${game.players.map(({ name, cards, left }, i) => `<div class="${left ? "gone" : i === game.active ? "active" : ""}">
+      <div class="who"><div class="ellipsis">${esc(name)}</div><small>${left ? `${plural(cards.length, "card")}, left` : standing({ cards })}</small></div>
       <div class="cards">${cards.map((card) => {
         const small = Rules.monthDay(card.date);
         const fresh = back === revealScreen && i === game.active && game.result === "right" && card.id === game.revealed.id;
