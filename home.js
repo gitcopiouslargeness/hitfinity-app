@@ -159,3 +159,24 @@ function homeScreen({ note = "", opens = false } = {}) {
   else draw(OPENING_MS);
   offerUpdate();
 }
+
+// ---------- left alone ----------
+
+// After hours without a touch, the app is back on the home screen, where an unfinished game waits to be continued.
+const LEFT_ALONE_MS = 3 * 3600_000;
+let lastTouch = load("lastTouch") ?? Date.now(); // Kept, because Android may close the app in the meantime.
+const leftAlone = () => Date.now() - lastTouch > LEFT_ALONE_MS;
+
+for (const name of ["pointerdown", "keydown", "click"]) {
+  document.addEventListener(name, () => { lastTouch = Date.now(); localStorage.setItem("lastTouch", lastTouch); }, true);
+}
+
+function goHomeIfLeftAlone() {
+  if (document.hidden || document.body.dataset.screen === "home" || !leftAlone()) return;
+  if (document.getElementById("player-box")) return; // YouTube's player is stopped before it is taken away. The next look comes in a second.
+  if (dialog.open) dialog.close();
+  letSpeakerSleep();
+  homeScreen();
+}
+document.addEventListener("visibilitychange", goHomeIfLeftAlone);
+setInterval(goHomeIfLeftAlone, 1000);

@@ -866,4 +866,9 @@ if (game) { // A game saved by an older version of the app.
   }
 }
 const cameBack = backFromLeaderboard();
-if (!showArrived()) cameBack ? homeScreen() : resume();
+const unfinished = game && game.screen !== "win";
+if (!showArrived()) {
+  if (cameBack) homeScreen();
+  else if (leftAlone()) homeScreen({ opens: !unfinished });
+  else resume();
+}
