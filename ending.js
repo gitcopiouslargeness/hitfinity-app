@@ -4,16 +4,39 @@
 // moving in steps. All of the art is made here. Every player is a small record with a face, in their own color.
 // A song line plays inside the pixel television. The television is drawn around YouTube's player, never over it.
 
-const CELL = 4; // One pixel of the art on the 851 x 800 stage.
-const ART = { w: 272, h: 224, left: -118, top: -48 }; // Wider than the stage, so the sky also fills the edges of the screen.
 const FRAME_MS = 90;
-const TV = { x: 48, y: 172, w: 424, h: 240 }; // The player. YouTube asks for at least 200 x 200 on the real screen.
-const LEAST_PLAYER = 200;
+const LEAST_PLAYER = 200; // YouTube asks for at least 200 x 200 on the real screen.
 const FLOOR = 122; // Where the dance floor starts, in art pixels.
 const PIX = { ink: "#0c0a1e", night: "#141150", dusk: "#3b1c78", rose: "#8f2a7c", glow: "#e0567a", sun: "#f8a05c", white: "#fcf8e8", gold: "#f8c030", amber: "#c07818", grey: "#4a4460", wood: "#8c4a28", bark: "#5c2c1c" };
 const ending = { timer: null, began: 0, game: null };
 
-const at = (x, y) => [Math.round((x - ART.left) / CELL), Math.round((y - ART.top) / CELL)]; // From the stage to the art.
+// Where everything is. ART is the picture: its size in its own pixels, how large one is on the stage (cell), and how far the
+// town and the dance floor are moved down (drop). TV is the player, on the stage. The winner and the crowd are in art pixels.
+const WIDE = {
+  ART: { w: 272, h: 224, left: -118, top: -48, cell: 4, drop: 0 }, // Wider than the stage, so the sky also fills the edges of the screen.
+  TV: { x: 48, y: 172, w: 424, h: 240 }, winner: [197, 125], crowd: { left: 37, width: 795 / 4, ground: 152 },
+};
+let { ART, TV, winner: WINNER, crowd: CROWD } = WIDE;
+const CONTROLS = 170; // The lowest part of a tall screen: the credits and the buttons.
+
+// On an ordinary phone the winner stands under the television. A short screen gets a smaller television, and then the line
+// plays on a screen of its own (playWinningLine).
+function tallEnding() {
+  const cell = 3;
+  const [w, h] = [Math.ceil(screenFit.width / cell), Math.ceil(screenFit.height / cell)];
+  const crowd = Math.floor((screenFit.height - CONTROLS) / cell) - 5;
+  const winner = [Math.round(w / 2), crowd - 14];
+  const top = 36; // Below the winner's name.
+  const wanted = Math.ceil((LEAST_PLAYER + 1) / Number(document.documentElement.style.getPropertyValue("--tall-scale")) / cell);
+  const tvHeight = Math.max(42, Math.min(wanted, winner[1] - 66 - 4 - top)); // The crown may touch the wood, never the player.
+  const tvWidth = Math.max(100, wanted);
+  return {
+    ART: { w, h, left: 0, top: 0, cell, drop: winner[1] - 50 - FLOOR },
+    TV: { x: Math.round((w - tvWidth) / 2) * cell, y: top * cell, w: tvWidth * cell, h: tvHeight * cell }, winner, crowd: { left: 2, width: w - 4, ground: crowd },
+  };
+}
+
+const at = (x, y) => [Math.round((x - ART.left) / ART.cell), Math.round((y - ART.top) / ART.cell)]; // From the stage to the art.
 
 function pen(context) {
   const rect = (x, y, w, h, color) => { context.fillStyle = color; context.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); };
@@ -89,7 +112,7 @@ function drawFloor(p, frame) {
   const colors = ["#d83068", "#3058d8", "#18a090", "#c89020"];
   const middle = ART.w / 2;
   let y = FLOOR;
-  for (let row = 0; y < ART.h; row++) {
+  for (let row = 0; y < ART.h - ART.drop; row++) {
     const h = 5 + row * 3;
     const w = 16 + row * 7;
     for (let col = -10; col < 10; col++) {
@@ -105,7 +128,8 @@ function drawFloor(p, frame) {
 // Each burst has its own place and time, always above the crowd.
 function drawFireworks(p, frame) {
   const colors = [PIX.gold, "#f87098", "#58d8c0", PIX.white, "#88a8f8"];
-  [[34, 30], [226, 34], [130, 16], [60, 14], [196, 14], [244, 60], [150, 46]].forEach(([x, y], i) => {
+  [[34, 30], [226, 34], [130, 16], [60, 14], [196, 14], [244, 60], [150, 46]].forEach(([wideX, y], i) => {
+    const x = (wideX * ART.w) / WIDE.ART.w;
     const age = (frame + i * 11) % 44;
     if (age > 14) return;
     const color = colors[(i + Math.floor((frame + i * 11) / 44)) % 5];
@@ -121,7 +145,7 @@ function drawFireworks(p, frame) {
 
 function drawTelevision(p, frame) {
   const [x, y] = at(TV.x, TV.y);
-  const [w, h] = [TV.w / CELL, TV.h / CELL];
+  const [w, h] = [TV.w / ART.cell, TV.h / ART.cell];
   for (const side of [6, w - 10]) p.line(x + side, y + h + 14, x + side + (side < 20 ? -4 : 4), y + h + 22, 3, PIX.bark);
   p.rect(x - 6, y - 5, w + 12, h + 21, PIX.ink);
   p.rect(x - 5, y - 4, w + 10, h + 19, PIX.wood);
@@ -137,7 +161,7 @@ function drawTelevision(p, frame) {
 }
 
 function drawWinner(p, frame, t, color) {
-  const [x, ground] = at(668, 452);
+  const [x, ground] = WINNER;
   p.rect(x - 38, ground + 1, 77, 14, PIX.ink); // A turntable to stand on.
   p.rect(x - 37, ground + 1, 75, 11, PIX.wood);
   p.rect(x - 37, ground + 1, 75, 1, "#c07848");
@@ -161,8 +185,7 @@ function drawWinner(p, frame, t, color) {
 }
 
 function drawCrowd(p, frame, colors) {
-  const [left, ground] = at(28, 560);
-  const width = 795 / CELL;
+  const { left, width, ground } = CROWD;
   colors.forEach((color, i) => {
     const x = Math.round(left + (width * (i + 0.5)) / colors.length);
     const beat = (frame + i * 3) % 8;
@@ -183,9 +206,13 @@ function drawConfetti(p, frame, t) {
 function drawEnding(context, t, winner, others) {
   const p = pen(context);
   const frame = Math.floor(t / FRAME_MS);
+  p.rect(0, 0, ART.w, ART.h, PIX.night);
+  context.save();
+  context.translate(0, ART.drop);
   drawSky(p, frame);
   drawFireworks(p, frame);
   drawFloor(p, frame);
+  context.restore();
   drawTelevision(p, frame);
   drawWinner(p, frame, t, winner);
   drawConfetti(p, frame, t);
@@ -196,25 +223,29 @@ function winScreen(message = "") {
   const { name } = game.players[game.winner];
   const line = winningLine();
   const lanes = game.players.map((player, i) => ({ name: esc(player.name.slice(0, count() > 6 ? 8 : 10)), cards: player.cards.length, color: player.left ? GONE : COLORS[i], left: Boolean(player.left) })).sort((a, b) => a.left - b.left || b.cards - a.cards);
-  const columns = lanes.length <= 5 ? lanes.length : Math.ceil(lanes.length / 2);
+  const { tall } = screenFit;
+  ({ ART, TV, winner: WINNER, crowd: CROWD } = tall ? tallEnding() : WIDE);
+  const columns = tall ? (lanes.length <= 6 ? 2 : 3) : lanes.length <= 5 ? lanes.length : Math.ceil(lanes.length / 2);
   const longest = Math.max(...lanes.map((lane) => lane.name.length + String(lane.cards).length + 1));
-  const size = Math.min(20, Math.floor(755 / columns / (longest + 0.8)));
+  const size = Math.min(tall ? 13 : 20, Math.floor((tall ? 340 : 755) / columns / (longest + 0.8)));
   const words = `${name} is the champion!`;
   if (ending.game !== game) Object.assign(ending, { game, began: performance.now() }); // Coming back from the table doesn't start it over.
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  stage("win", `<canvas id="ending" width="${ART.w}" height="${ART.h}" aria-hidden="true" style="${box(ART.left, ART.top, ART.w * CELL, ART.h * CELL)}"></canvas>
-    <p id="congratulations" class="px" style="${box(28, 22, 795, 40)}font-size:32px">Congratulations!</p>
-    <h1 id="champion-name" class="px" style="${box(8, 66, 835, 80)}font-size:72px">${esc(name)}</h1>
+  const under = (fromBottom) => screenFit.height - fromBottom;
+
+  stage("win", `<canvas id="ending" width="${ART.w}" height="${ART.h}" aria-hidden="true" style="${box(ART.left, ART.top, ART.w * ART.cell, ART.h * ART.cell)}"></canvas>
+    <p id="congratulations" class="px" style="${tall ? `${box(0, 22, screenFit.width, 24)}font-size:19px` : `${box(28, 22, 795, 40)}font-size:32px`}">Congratulations!</p>
+    <h1 id="champion-name" class="px" style="${tall ? `${box(0, 50, screenFit.width, 46)}line-height:46px;font-size:${Math.min(40, Math.floor(370 / name.length))}px` : `${box(8, 66, 835, 80)}font-size:72px`}">${esc(name)}</h1>
     <div id="tv" style="${box(TV.x, TV.y, TV.w, TV.h)}">${line
       ? `<button id="win-line" class="px"><b>Push start</b><small>${message ? esc(message) : "Play a victory line"}</small></button>`
       : '<div id="the-end" class="px">The end</div>'}</div>
-    <div id="credits" class="px" style="${box(28, 572, 795, 122)}"><p id="credits-line" aria-label="${esc(words)}"></p>
+    <div id="credits" class="px" style="${tall ? box(14, under(CONTROLS - 6), screenFit.width - 28, 102) : box(28, 572, 795, 122)}"><p id="credits-line" ${tall ? `style="font-size:${Math.min(13, Math.floor(345 / words.length))}px"` : ""} aria-label="${esc(words)}"></p>
       <p id="credits-target" class="small">First to ${game.target}${game.extra ? `, after ${plural(game.extra, "extra inning")}` : ""}</p>
       <div id="scores" style="grid-template-columns:repeat(${columns},auto);font-size:${size}px">${lanes.map((lane) => `<span style="color:${lane.color}">${lane.name} ${lane.cards}</span>`).join("")}</div></div>
-    <button id="table" class="px menu" style="${box(28, 706, 210, 76)}">Table</button>
-    <button id="new" class="px menu" style="${box(252, 706, 347, 76)}font-size:26px">New game</button>
-    ${game.test ? "" : `<button id="label-songs" class="px menu" style="${box(613, 706, 210, 76)}">Label<br>songs</button>`}`);
+    <button id="table" class="px menu" style="${tall ? box(14, under(56), 88, 46) : box(28, 706, 210, 76)}">Table</button>
+    <button id="new" class="px menu" style="${tall ? `${box(112, under(56), screenFit.width - 224, 46)}font-size:16px` : `${box(252, 706, 347, 76)}font-size:26px`}">New game</button>
+    ${game.test ? "" : `<button id="label-songs" class="px menu" style="${tall ? box(screenFit.width - 102, under(56), 88, 46) : box(613, 706, 210, 76)}">Label<br>songs</button>`}`, () => winScreen(message));
 
   const canvas = document.getElementById("ending");
   const typed = document.getElementById("credits-line");

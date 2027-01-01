@@ -13,7 +13,10 @@ function esc(text) {
   return String(text).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 }
 
-function show(name, html) {
+let drawAgain = null; // Draws the screen that is showing once more, after the phone was turned.
+
+function show(name, html, again = null) {
+  drawAgain = again;
   document.body.dataset.screen = name;
   // Android paints its own bars in this color, so it follows the screen.
   document.querySelector("meta[name=theme-color]").content = getComputedStyle(document.body).backgroundColor;
@@ -34,10 +37,27 @@ const plural = (n, word) => `${n.toLocaleString("en-US")} ${word}${n === 1 ? "" 
 // Screens are laid out at 851 x 800, like ux-mockup.html, then scaled to fit.
 const box = (x, y, w, h) => `left:${x}px;top:${y}px;width:${w}px;height:${h}px;`;
 
+// An ordinary phone held upright gets the screens in tall.js instead: a column at least 390 wide and 664 high, before scaling.
+const screenFit = { tall: false, width: 390, height: 664 };
+
 function fitStage() {
-  document.documentElement.style.setProperty("--scale", Math.min(innerWidth / 851, innerHeight / 800, 1.3));
+  if (screenFit.tall && document.activeElement?.matches("input, textarea")) return; // The keyboard takes half of the screen on some phones.
+  const scale = Math.min(innerWidth / 390, innerHeight / 664);
+  Object.assign(screenFit, { tall: innerHeight > innerWidth * 1.2, width: innerWidth / scale, height: innerHeight / scale });
+  const { style } = document.documentElement;
+  style.setProperty("--scale", Math.min(innerWidth / 851, innerHeight / 800, 1.3));
+  style.setProperty("--tall-scale", scale);
+  style.setProperty("--tall-w", `${screenFit.width}px`);
+  style.setProperty("--tall-h", `${screenFit.height}px`);
 }
-window.addEventListener("resize", fitStage);
+window.addEventListener("resize", () => {
+  const before = JSON.stringify(screenFit);
+  const { tall } = screenFit;
+  fitStage();
+  if (!tall && !screenFit.tall) return; // The wide screens only change size.
+  // Never while YouTube's player is there: it has to be stopped before it is taken away.
+  if (JSON.stringify(screenFit) !== before && !document.getElementById("player-box")) drawAgain?.();
+});
 fitStage();
 
 // Full screen plus an orientation lock is what stops the page flipping when the phone turns.

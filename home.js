@@ -24,8 +24,12 @@ const LETTERS = [
 const INFINITY = "M227.8 300.2L284.2 349.8A33 33 0 1 0 284.2 300.2L227.8 349.8A33 33 0 1 1 227.8 300.2Z";
 const PIVOT = { x: 470, y: 75 };
 const LOOP = `fill="none" stroke="#e9b44c" stroke-width="26" stroke-linejoin="round" d="${INFINITY}"`;
-const RECORD = `<svg id="record" viewBox="0 0 851 800" aria-hidden="true">
-  <circle id="ripple" cx="425.5" cy="400" fill="none" stroke="#fff8ea"/><circle id="record-shadow" cx="425.5"/>
+// Where the record is on the stage: its middle, how high it lifts, where it lands, and its place on the home screen.
+const recordPlace = () => (screenFit.tall
+  ? { width: screenFit.width, height: screenFit.height, small: 80, lifted: 172, landed: 155, home: 106, top: Math.round(130 + (screenFit.height - 664) * 0.3) }
+  : { width: 851, height: 800, small: 80, lifted: 300, landed: 270, home: 141, top: 176 });
+const recordSvg = ({ width, height }) => `<svg id="record" viewBox="0 0 ${width} ${height}" aria-hidden="true">
+  <circle id="ripple" cx="${width / 2}" cy="${height / 2}" fill="none" stroke="#fff8ea"/><circle id="record-shadow" cx="${width / 2}"/>
   <g id="disc"><circle cx="256" cy="256" r="200" fill="#17131a"/><circle cx="256" cy="256" r="184" fill="none" stroke="#4a404f" stroke-width="5"/>
     <g id="grooves" fill="none" stroke="#3a323f" stroke-width="2.5">${[162, 140, 118, 96, 74].map((r) => `<circle cx="256" cy="256" r="${r}"/>`).join("")}</g>
     <foreignObject id="shine" x="62" y="62" width="388" height="388"><div></div></foreignObject>
@@ -43,19 +47,20 @@ function openingPainter() {
   const letters = main.querySelectorAll(".letter");
   const rising = main.querySelectorAll(".rise");
   const length = loop.getTotalLength();
+  const place = recordPlace();
 
   return function draw(t) {
     // The record starts as the icon on Android's launch screen, lifts, drops, and at the end slides up.
     const lift = ease(part(t, 0, 620));
     const land = ease(part(t, 620, 1000));
     const up = ease(part(t, 3080, 3680));
-    const radius = between(between(between(80, 300, lift), 270, land), 141, up);
-    const y = between(400, 176, up);
+    const radius = between(between(between(place.small, place.lifted, lift), place.landed, land), place.home, up);
+    const y = between(place.height / 2, place.top, up);
     const height = lift * (1 - land);
-    set(disc, { transform: `translate(425.5 ${y}) scale(${radius / 200}) translate(-256 -256)` });
+    set(disc, { transform: `translate(${place.width / 2} ${y}) scale(${radius / 200}) translate(-256 -256)` });
     set(shadow, { cy: y + radius / 25 * part(t, 0, 60) + 46 * height, r: radius, opacity: between(0.12, 0.08, height) });
     const wave = part(t, 930, 1700);
-    set(ripple, { r: between(268, 440, easeOut(wave)), "stroke-width": 9 * (1 - wave), opacity: wave > 0 ? 0.4 * (1 - wave) : 0 });
+    set(ripple, { r: between(place.landed - 2, place.landed * 1.63, easeOut(wave)), "stroke-width": 9 * (1 - wave), opacity: wave > 0 ? 0.4 * (1 - wave) : 0 });
     shine.firstChild.style.transform = `rotate(${t * 0.2}deg)`;
     set(shine, { opacity: part(t, 0, 400) });
     set(grooves, { opacity: part(t, 150, 600) * (1 - part(t, 2150, 2600)) });
@@ -137,14 +142,14 @@ window.addEventListener("pageshow", ({ persisted }) => { if (persisted) backFrom
 
 function homeScreen({ note = "", opens = false } = {}) {
   const paused = game && game.screen !== "win";
-  stage("home", `${RECORD}
+  stage("home", recordSvg(recordPlace()) + (screenFit.tall ? tallHome({ note, paused }) : `
     <h1 class="rise" style="${box(28, 344, 795, 104)}font-size:88px;line-height:104px;text-align:center">Hitfinity</h1>
     <p id="champion" class="rise" role="status" style="${box(28, 450, 795, 36)}font-size:25px;text-align:center">${note ? esc(note) : champion()}</p>
     ${paused ? `<button id="continue" class="ink big rise" style="${box(28, 504, 540, 168)}font-size:50px">Continue<small style="font-size:22px">${isHere(active()) ? `${esc(active().name)}'s turn, first` : "First"} to ${game.target}</small></button>
       <button id="new-game" class="big rise" style="${box(583, 504, 240, 168)}">New game</button>`
     : `<button id="new-game" class="ink big rise" style="${box(28, 504, 795, 168)}font-size:58px">New game</button>`}
     ${mailbox.state.leaderboard ? `<button id="leaderboard" class="rise" style="${box(28, 688, 390, 82)}font-size:25px">Leaderboard</button>` : ""}
-    <button id="song-pool" class="rise" style="${mailbox.state.leaderboard ? box(433, 688, 390, 82) : box(28, 688, 795, 82)}font-size:25px">Song pool</button>`);
+    <button id="song-pool" class="rise" style="${mailbox.state.leaderboard ? box(433, 688, 390, 82) : box(28, 688, 795, 82)}font-size:25px">Song pool</button>`), () => homeScreen({ note }));
   if (mailbox.state.leaderboard) on("leaderboard", openLeaderboard);
   if (paused) on("continue", () => { holdStill(); resume(); });
   on("new-game", () => setupScreen());

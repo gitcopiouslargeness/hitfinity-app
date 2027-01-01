@@ -39,22 +39,23 @@ function wheelSvg(years) {
     <svg id="orbit" viewBox="-340 -340 680 680" aria-hidden="true"><circle id="ball" r="10" fill="#fff" stroke="#17131a" stroke-width="2"/></svg>`;
 }
 
-function wheelStage(name, text, more) {
-  stage("spin", `
+function wheelStage(name, text, more, again) {
+  stage("spin", screenFit.tall ? tallWheel(name, text, more) : `
     <div id="wheel-box">${wheelSvg(game.years)}<div id="hub"></div></div>
     <div style="${box(24, 24, 260, 120)}"><h1 class="ellipsis" style="font-size:42px">${esc(name)}</h1><p id="spin-text" style="font-size:20px;margin-top:6px;line-height:1.28">${text}</p></div>
-    ${more}`);
+    ${more}`, again);
 }
 
-const SPIN_BUTTON = box(645, 652, 182, 124);
+const spinButton = () => (screenFit.tall ? "height:104px;font-size:29px" : box(645, 652, 182, 124));
+const cornerButton = () => (screenFit.tall ? "" : box(24, 700, 150, 76));
 
 function spinScreen() {
   if (game.spun != null) return startLanded(game.spun); // Whose ball has landed, until the phone is passed on.
   const i = game.players.findIndex(({ cards }) => !cards.length);
   const last = i === count() - 1;
   wheelStage(game.players[i].name, "spin for your<br>starting year", `
-    ${last ? "" : `<button id="deal-rest" style="${box(24, 700, 150, 76)}font-size:17px">Skip the spins</button>`}
-    <button id="spin" class="ink big" style="${SPIN_BUTTON}">Spin</button>`);
+    ${last ? "" : `<button id="deal-rest" style="${cornerButton()}font-size:17px">Skip the spins</button>`}
+    <button id="spin" class="ink big" style="${spinButton()}">Spin</button>`, spinScreen);
   if (!last) on("deal-rest", () => {
     game.players.forEach(({ cards }, n) => { if (!cards.length) giveStart(n); });
     go("first");
@@ -76,8 +77,8 @@ function startLanded(i) {
   const next = game.players[i + 1];
   const year = startYear(i);
   wheelStage(game.players[i].name, `${year} is your<br>starting year`, `
-    ${next ? `<div id="hand-over" class="corner" style="${box(24, 690, 210, 86)}"><span>It's</span><div class="u ellipsis" style="font-size:${next.name.length > 6 ? 16 : 24}px">${esc(next.name)}'s</div><span>turn</span></div>` : ""}
-    <button id="spin-next" class="ink big" style="${SPIN_BUTTON}">${next ? `My spin<small class="ellipsis">I'm ${esc(next.name)}</small>` : "Start<small>see everyone's year</small>"}</button>`);
+    ${next && !screenFit.tall ? `<div id="hand-over" class="corner" style="${box(24, 690, 210, 86)}"><span>It's</span><div class="u ellipsis" style="font-size:${next.name.length > 6 ? 16 : 24}px">${esc(next.name)}'s</div><span>turn</span></div>` : ""}
+    <button id="spin-next" class="ink big" style="${spinButton()}">${next ? `My spin<small class="ellipsis">I'm ${esc(next.name)}</small>` : "Start<small>see everyone's year</small>"}</button>`, spinScreen);
   rest(year, Rules.monthDay(game.players[i].cards[0].date));
   on("spin-next", () => {
     game.spun = null;
@@ -95,7 +96,7 @@ function ballGuesses() {
   game.gap = years.filter((y) => y < year).length + randomBelow(same + 1); // Any side of cards from the same year.
   game.screen = "ball";
   save(); // Closing the app doesn't give another spin, or more time.
-  wheelStage(active().name, "Time's up. The<br>ball guesses.", "");
+  wheelStage(active().name, "Time's up. The<br>ball guesses.", "", ballScreen);
   roll(year, ballScreen);
 }
 
@@ -103,8 +104,8 @@ function ballScreen() {
   const { cards } = active();
   const before = cards[game.gap - 1];
   const after = cards[game.gap];
-  const day = ({ date }) => `${Rules.monthDay(date)}, ${Rules.yearOf(date)}`;
-  wheelStage(active().name, `The ball<br>says ${game.ball}`, `<button id="ball-answer" class="ink big" style="${SPIN_BUTTON}">See the answer</button>`);
+  const day = (card) => [shownDay(cards, card), Rules.yearOf(card.date)].filter(Boolean).join(", ");
+  wheelStage(active().name, `The ball<br>says ${game.ball}`, `<button id="ball-answer" class="ink big" style="${spinButton()}${screenFit.tall ? ";font-size:24px" : ""}">See the answer</button>`, ballScreen);
   rest(game.ball, [before && `after ${day(before)}`, after && `before ${day(after)}`].filter(Boolean).join("<br>"));
   on("ball-answer", () => reveal());
 }

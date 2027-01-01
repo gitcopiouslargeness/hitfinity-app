@@ -52,10 +52,13 @@ function linesScreen(at = null, message = "") {
   const line = lines[Math.min(at, lines.length - 1)];
   if (!line) return poolHomeScreen();
   const count = (fits) => lines.filter(({ key }) => (answers.get(key) ?? null) === fits).length;
-  show("lines", `<div id="pool">
+  const again = () => linesScreen(at, message);
+  const tally = `Line ${at + 1} of ${lines.length}. ${count(true)} fit, ${count(false)} don't, ${count(null)} to go.`;
+  if (screenFit.tall) show("lines", tallLines({ tally, message, answer: answers.get(line.key), first: !at, last: at >= lines.length - 1 }), again);
+  else show("lines", `<div id="pool">
     <h1 style="${box(28, 28, 795, 70)}font-size:56px">The win</h1>
     <p style="${box(28, 108, 795, 36)}font-size:24px">Someone has won. The game plays only the lines you say fit.</p>
-    <p style="${box(28, 146, 795, 32)}font-size:20px">Line ${at + 1} of ${lines.length}. ${count(true)} fit, ${count(false)} don't, ${count(null)} to go.</p>
+    <p style="${box(28, 146, 795, 32)}font-size:20px">${tally}</p>
     <button id="line-play" class="ink big" style="${box(28, 204, 795, 170)}font-size:48px">Play the line</button>
     <p id="line-note" role="status" style="${box(28, 384, 795, 32)}font-size:20px">${esc(message)}</p>
     <button id="line-yes" class="big" aria-pressed="${answers.get(line.key) === true}" style="${box(28, 426, 390, 130)}">It fits</button>
@@ -63,7 +66,7 @@ function linesScreen(at = null, message = "") {
     <button id="line-back" class="big" ${at ? "" : "disabled"} style="${box(28, 576, 390, 90)}">Back</button>
     <button id="line-next" class="big" ${at < lines.length - 1 ? "" : "disabled"} style="${box(433, 576, 390, 90)}">Next</button>
     <button id="lines-done" class="ink big" style="${box(28, 686, 795, 88)}">Done</button>
-  </div>`);
+  </div>`, again);
   on("line-play", () => playClip(line.video_id, line, ({ error }) => linesScreen(at, error ? `It didn't play: ${error}. Try again, or go on to the next one.` : ""), { stopEarlyMs: 0 }));
   for (const [id, fits] of [["line-yes", true], ["line-no", false]]) {
     on(id, () => { setLine(line.key, answers.get(line.key) === fits ? null : fits); linesScreen(at); }); // Tapping it again takes it back.

@@ -1,0 +1,130 @@
+/* Ordinary phones, held upright. A screen is a column, at least 390 x 664, scaled to the width (or the height, if that is
+   tighter). tall.js holds what goes in it. The Fold's inside screen never uses any of this. */
+.tall:is(#stage, #pool) { left: 0; top: 0; width: var(--tall-w); height: var(--tall-h); margin: 0; transform: scale(var(--tall-scale)); transform-origin: 0 0;
+  display: flex; flex-direction: column; gap: 9px; padding: 14px 14px 12px; font-size: 17px; line-height: 1.25; }
+.tall:is(#stage, #pool) > * { position: static; }
+.tall > * { flex: none; }
+.tall:is(#stage, #pool) > :is(#test-mark, #record, #ending, #win, #update-now) { position: absolute; }
+.tall:has(#test-mark) { padding-top: 26px; }
+.tall #test-mark { font-size: 13px; }
+.tall > .grow { flex: 1 1 0; min-height: 0; }
+.tall .row > .grow { flex: 1 1 0; }
+.tall .row { display: flex; gap: 9px; align-items: center; }
+.tall :is(h1, #pool h1) { font-size: 29px; }
+.tall button { min-height: 48px; border-radius: 18px; }
+.tall .big { border-radius: 24px; }
+.tall .big small, #pool.tall button.big small { font-size: 15px; }
+.tall .middle { text-align: center; text-wrap: balance; }
+.tall .scroll { overflow-y: auto; overscroll-behavior: contain; }
+.tall #update-now { left: 14px; top: 12px; }
+
+/* home */
+.tall #champion { font-size: 19px; }
+
+/* setup */
+#setup-top { display: flex; flex-direction: column; gap: 8px; margin: 0 -14px; padding: 0 14px; }
+#setup-top > * { flex: none; }
+.tall .stepper { grid-template-columns: 1fr 52px 58px 52px; height: 49px; font-size: 18px; }
+.tall .stepper + .stepper { margin-top: 5px; }
+.tall .stepper button { height: 48px; }
+.tall .stepper output { font-size: 28px; }
+.tall .names, .tall .names.many { grid-auto-rows: 44px; gap: 7px 8px; }
+.tall .names.many { grid-auto-rows: 34px; gap: 5px 8px; }
+.tall .names input { font-size: 18px; padding: 3px 11px; border-radius: 13px; }
+.tall #problem:empty { display: none; }
+.tall .links { text-align: center; }
+.tall .links a { font-size: 13px; margin: 0 7px; }
+
+/* the record */
+.tall #dial-box { position: relative; align-self: center; }
+.tall #dial-box > * { position: absolute; }
+.tall #dial { left: 0; top: 0; width: 100%; height: 100%; background: radial-gradient(circle, #17131a 0 57%, #3a323f 57.3% 57.6%, #17131a 57.9% 60%, #3a323f 60.3% 60.6%, #17131a 60.9%); box-shadow: 0 6px 0 #0000001f; }
+.tall #label { left: 26%; top: 26%; width: 48%; height: 48%; padding: 0; gap: 1px; }
+.tall #label .u { font-size: 31px; }
+.tall #label span { font-size: 15.5px; }
+.tall .year { font-size: var(--year); white-space: nowrap; }
+.tall .year small { font-size: 12px; margin-top: -1px; }
+.tall #mark { width: 44px; height: 44px; margin: -22px 0 0 -22px; font-size: 23px; }
+.tall #arm { height: 9px; margin-top: -4px; }
+.tall #pivot { left: auto; right: -5px; top: -23px; width: 58px; height: 58px; }
+.tall #pivot::after { inset: 16px; }
+.tall #clock { position: static; margin-right: 62px; font-size: 27px; }
+.tall #clock.last { width: 56px; height: 56px; font-size: 34px; }
+.tall .queue { width: auto; max-width: 100%; align-self: center; flex-direction: row; align-items: center; gap: 9px; font-size: 16px; min-height: 40px; white-space: nowrap; overflow: hidden; }
+.tall .queue span { flex: 0 1 auto; max-width: 110px; }
+.tall .queue .next { font-size: 16px; flex: none; }
+
+/* the wheel */
+.tall #wheel-box { position: relative; left: 0; top: 0; align-self: center; width: min(100%, 420px, var(--tall-h) - 290px); aspect-ratio: 1; height: auto; }
+.tall #wheel { box-shadow: none; }
+.tall #hub { left: 27.4%; top: 27.4%; width: 45.2%; height: 45.2%; font-size: 15.5px; gap: 2px; }
+.tall #hub .u { font-size: 42px; letter-spacing: -2px; }
+
+/* the answer */
+.tall #date-row { font-size: 23px; min-height: 0; }
+.tall #wrong { height: 44px; min-height: 44px; font-size: 16px; }
+.tall > #standings { flex-grow: 2; display: flex; gap: 14px; align-items: center; max-height: 190px; }
+.tall #standings svg { height: 100%; max-width: 48%; flex: none; }
+.legend { flex: 1; display: grid; gap: 3px 12px; font-size: 18px; line-height: 1.2; }
+.legend.two { grid-template-columns: repeat(2, minmax(0, 1fr)); font-size: 14px; }
+.legend > div { display: flex; gap: 6px; align-items: center; }
+.legend i { flex: none; width: 13px; height: 13px; border-radius: 50%; border: 2px solid var(--ink); }
+.legend b { margin-left: auto; }
+.tall #same-year { font-size: 15.5px; line-height: 1.22; padding: 9px 11px; gap: 7px; }
+.tall .order { gap: 5px; font-size: 14px; }
+.tall .order > div { padding: 5px 8px; }
+.tall .order b { font-size: 15px; }
+.tall .order span { font-size: 14px; }
+
+/* the table, and who is playing */
+.tall .rows { display: flex; flex-direction: column; gap: 7px; }
+.tall .rows > div { display: block; flex: none; padding: 7px 10px; }
+.tall .who { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-size: 19px; }
+.tall .who small { flex: none; font-size: 15px; }
+.tall .cards { gap: 4px; margin-top: 5px; }
+.tall .cards span { width: 49px; padding: 2px 0; font-size: 18px; line-height: 1.05; }
+.tall .cards small { font-size: 12px; }
+.tall .starts > div { display: flex; align-items: center; gap: 10px; flex: 0 1 52px; min-height: 34px; padding: 0 12px; font-size: 19px; }
+.tall .starts b { margin-left: auto; white-space: nowrap; }
+.tall #seats { gap: 6px; grid-auto-rows: minmax(48px, 64px); }
+.tall .seat { grid-template-columns: 1fr 150px; }
+.tall .seat .name { font-size: 19px; min-height: 0; padding: 0 12px; }
+.tall .seat .name small { font-size: 14px; }
+.tall .seat .act { font-size: 16px; min-height: 0; padding: 0 6px; }
+.tall .seat .act small { font-size: 13px; }
+.tall #quit { font-size: 17px; }
+.tall #quit small { font-size: 13px; }
+
+/* the winner */
+body[data-screen="win"] #stage.tall > * { position: absolute; }
+.tall .menu { min-height: 0; border-radius: 0; padding: 0 4px; font-size: 12px; }
+.tall #win-line { min-height: 0; border-radius: 0; gap: 14px; }
+.tall #win-line b { font-size: 22px; }
+.tall #win-line small { font-size: 12px; }
+.tall #the-end { font-size: 26px; }
+.tall #credits { padding: 10px 4px 0; border-width: 3px; outline-width: 3px; }
+.tall #credits-line { height: 18px; }
+.tall #credits .small { font-size: 9px; margin: 3px 0 7px; }
+.tall #scores { gap: 5px 8px; }
+.tall #congratulations, .tall #champion-name { text-shadow: 3px 3px 0 #0c0a1e, 3px 0 0 #0c0a1e, 0 3px 0 #0c0a1e; }
+
+/* the DJ's player isn't scaled. YouTube wants it at least 200 high. */
+@media (max-aspect-ratio: 5/6) {
+  body[data-screen="player"] #player-box { width: 100vw; min-height: 200px; margin-top: 16dvh; }
+  body[data-screen="player"] #player-text { flex-direction: column; align-items: stretch; gap: 60px; padding: 14px 18px; }
+}
+
+/* the Song pool screens */
+#pool.tall h1 { font-size: 29px; }
+#pool.tall button { min-height: 48px; }
+#pool.tall button.big { font-size: 21px; }
+#pool.tall h2 { font-size: 18px; white-space: normal; margin-top: 8px; }
+#pool.tall .scroll { display: flex; flex-direction: column; gap: 8px; margin: 0 -14px; padding: 0 14px 6px; }
+#pool.tall .scroll > * { flex: none; }
+.tall .decade { margin-bottom: 7px; }
+#pool.tall .fame button { min-height: 56px; }
+.tall #which-game { height: 48px; width: 100%; font-size: 16px; }
+.tall #pool-words { height: 80px; font-size: 18px; }
+.tall .label-row { grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.tall .label-row > div, .tall .label-row .genres { grid-column: 1 / -1; }
+#pool.tall .label-row button { font-size: 14px; padding: 0 2px; }

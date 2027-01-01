@@ -74,18 +74,22 @@ function labelsScreen(back = poolHomeScreen, chosen = 0) {
   const { songs, unnamed } = lists[chosen] ?? { songs: [], unnamed: 0 };
   const labels = new Map((load("labels") ?? []).map((entry) => [entry.id, entry.label]));
   const hipHop = new Map((load("hipHop") ?? []).map((entry) => [entry.id, entry.is]));
-  show("labels", `<div id="pool">
-    <h1 style="${box(28, 22, 795, 56)}font-size:42px">Label played songs</h1>
-    <p style="${box(28, 78, 795, 56)}font-size:18px">Songs you've played. The outlined buttons are the labels a song has now. Tap a better one where they're wrong. Tap again to undo.</p>
-    ${lists.length ? `<select id="which-game" aria-label="Which game" style="${box(28, 142, 795, 54)}">${lists.map(({ name }, i) => `<option value="${i}" ${i === chosen ? "selected" : ""}>${esc(name)}</option>`).join("")}</select>` : ""}
-    <div id="label-list" style="${box(28, 206, 795, 480)}">
-      ${songs.map((song) => `<div class="label-row"><div><b>${esc(song.title)}</b><span>${esc(song.artist)}${song.release_date ? `, ${Rules.yearOf(song.release_date)}` : ""}</span></div>
+  const list = `${songs.map((song) => `<div class="label-row"><div><b>${esc(song.title)}</b><span>${esc(song.artist)}${song.release_date ? `, ${Rules.yearOf(song.release_date)}` : ""}</span></div>
         ${Object.entries(LABELS).map(([label, name]) => `<button data-song="${esc(song.id)}" data-label="${label}" class="${song.familiarity === label ? "now" : ""}" aria-pressed="${labels.get(song.id) === label}">${name}</button>`).join("")}
         ${hipHopRow(song, hipHop.get(song.id))}</div>`).join("")}
       ${unnamed ? `<p>${plural(unnamed, "song")} can't be named here, because a newer songs file replaced the one with the titles.</p>` : ""}
-      ${lists.length ? "" : "<p>No songs played yet.</p>"}</div>
+      ${lists.length ? "" : "<p>No songs played yet.</p>"}`;
+  const again = () => labelsScreen(back, chosen);
+  const games = lists.map(({ name }, i) => `<option value="${i}" ${i === chosen ? "selected" : ""}>${esc(name)}</option>`).join("");
+  if (screenFit.tall) show("labels", tallLabels({ list, games }), again);
+  else show("labels", `<div id="pool">
+    <h1 style="${box(28, 22, 795, 56)}font-size:42px">Label played songs</h1>
+    <p style="${box(28, 78, 795, 56)}font-size:18px">Songs you've played. The outlined buttons are the labels a song has now. Tap a better one where they're wrong. Tap again to undo.</p>
+    ${lists.length ? `<select id="which-game" aria-label="Which game" style="${box(28, 142, 795, 54)}">${games}</select>` : ""}
+    <div id="label-list" style="${box(28, 206, 795, 480)}">
+      ${list}</div>
     <button id="labels-done" class="ink big" style="${box(28, 698, 795, 76)}">Done</button>
-  </div>`);
+  </div>`, again);
   document.getElementById("which-game")?.addEventListener("change", (event) => labelsScreen(back, Number(event.target.value)));
   // Only these buttons change, so the list doesn't jump back to the top.
   const choose = (kind, save) => onAll(kind, (button) => {

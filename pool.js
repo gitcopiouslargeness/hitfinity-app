@@ -85,7 +85,8 @@ function poolHomeScreen() {
   const ready = loadedCount();
   const lines = songLines().length;
   const row = (n) => box(28, 360 + n * (lines ? 78 : 98), 795, lines ? 70 : 88);
-  show("pool-home", `<div id="pool">
+  if (screenFit.tall) show("pool-home", tallPoolHome({ ready, lines }), poolHomeScreen);
+  else show("pool-home", `<div id="pool">
     <h1 style="${box(28, 22, 480, 60)}font-size:46px">Song pool</h1>
     <h1 id="pool-ready" style="${box(28, 130, 795, 90)}font-size:72px;text-align:left">${ready.toLocaleString("en-US")} loaded</h1>
     <p id="pool-matching" style="${box(28, 224, 795, 34)}font-size:25px">${ready ? `${sentence(roughly(matching(setup.explicit)))} match your filters, with explicit songs ${setup.explicit ? "on" : "off"}.` : "Load songs from the Mac to get started."}</p>
@@ -96,7 +97,7 @@ function poolHomeScreen() {
     <button id="pool-labels" class="big" style="${row(2)}">Label played songs<small>Fix how well known they were, and what's hip-hop</small></button>
     ${lines ? `<button id="pool-lines" class="big" style="${row(3)}">Preview song lines<small>${plural(lines, "line")} for the end of a game</small></button>` : ""}
     <button id="pool-done" class="ink big" style="${lines ? box(28, 680, 795, 94) : box(28, 666, 795, 108)}">Set up a game</button>
-  </div>`);
+  </div>`, poolHomeScreen);
   on("pool-swap", () => swapDialog());
   on("pool-steer", () => poolScreen());
   on("pool-labels", () => labelsScreen());
@@ -109,7 +110,30 @@ function poolScreen() {
   const typed = document.getElementById("pool-words")?.value ?? ""; // Never filled in from the settings, which say what to expect.
   const focused = document.activeElement?.closest?.("[data-key]")?.dataset.key;
   const waiting = unsent();
-  show("pool", `<div id="pool">
+  const scrolled = main.querySelector("#pool-filters")?.scrollTop ?? 0;
+  const decades = PoolRules.DECADES.map((decade) => {
+    const amount = settings.decades[decade];
+    return `<div class="decade"><span>${decade}</span>
+          <button data-key="less ${decade}" data-decade="${decade}" data-step="-1" ${amount === 0 ? "disabled" : ""} aria-label="Fewer ${decade} songs">&minus;</button>
+          <div class="bar" style="--w:${(amount / PoolRules.MOST.decades) * 100}%"><b>${PoolRules.DECADE_AMOUNTS[amount]}</b></div>
+          <button data-key="more ${decade}" data-decade="${decade}" data-step="1" ${amount === PoolRules.MOST.decades ? "disabled" : ""} aria-label="More ${decade} songs">+</button></div>`;
+  }).join("");
+  const fame = Object.entries(PoolRules.FAMILIARITY).map(([kind, name]) => {
+    const amount = PoolRules.DECADE_AMOUNTS[settings.familiarity[kind]];
+    return `<button data-key="fame ${kind}" data-fame="${kind}" class="${amount === "None" ? "no" : ""}" aria-label="${name}: ${amount}. Tap to change.">
+          ${name}<small>${amount}</small></button>`;
+  }).join("");
+  const genres = Object.entries(PoolRules.GENRES).map(([genre, name]) => {
+    const amount = settings.genres[genre];
+    return `<button data-key="genre ${esc(genre)}" data-genre="${esc(genre)}" class="${["no", "", "more"][amount]}" aria-label="${esc(name)}, ${["never", "normal", "more"][amount]}">
+          ${esc(name)}</button>`;
+  }).join("");
+  const lists = Object.entries(LISTS).map(([key, { label, hint }]) => {
+    const summary = listSummary(key);
+    return `<div><h2>${label}</h2><button class="field ${summary ? "" : "empty"}" data-key="${key}" data-list="${key}" aria-label="${label}: ${esc(summary || "nothing yet")}">${esc(summary || hint)}</button></div>`;
+  }).join("");
+  if (screenFit.tall) show("pool", tallPool({ typed, decades, fame, genres, lists }), poolScreen);
+  else show("pool", `<div id="pool">
     <h1 style="${box(28, 22, 480, 60)}font-size:46px">Song pool</h1>
     <div id="pool-ready" style="${box(500, 24, 323, 56)}"><b class="u">${loadedCount().toLocaleString("en-US")} loaded</b><br>
       ${pool.pack?.test ? "test songs only" : `${roughly(matching(setup.explicit))} match, explicit ${setup.explicit ? "on" : "off"}`}</div>
@@ -117,34 +141,18 @@ function poolScreen() {
     <button id="pool-apply" class="ink" style="${box(686, 96, 137, 86)}font-size:22px">Apply</button>
     <h2 style="${box(28, 198, 390, 26)}">How much from each decade</h2>
     <div style="${box(28, 232, 390, 440)}display:grid;gap:8px;align-content:start">
-      ${PoolRules.DECADES.map((decade) => {
-        const amount = settings.decades[decade];
-        return `<div class="decade"><span>${decade}</span>
-          <button data-key="less ${decade}" data-decade="${decade}" data-step="-1" ${amount === 0 ? "disabled" : ""} aria-label="Fewer ${decade} songs">&minus;</button>
-          <div class="bar" style="--w:${(amount / PoolRules.MOST.decades) * 100}%"><b>${PoolRules.DECADE_AMOUNTS[amount]}</b></div>
-          <button data-key="more ${decade}" data-decade="${decade}" data-step="1" ${amount === PoolRules.MOST.decades ? "disabled" : ""} aria-label="More ${decade} songs">+</button></div>`;
-      }).join("")}</div>
+      ${decades}</div>
     <div class="fame" style="${box(28, 624, 390, 52)}">
-      ${Object.entries(PoolRules.FAMILIARITY).map(([kind, name]) => {
-        const amount = PoolRules.DECADE_AMOUNTS[settings.familiarity[kind]];
-        return `<button data-key="fame ${kind}" data-fame="${kind}" class="${amount === "None" ? "no" : ""}" aria-label="${name}: ${amount}. Tap to change.">
-          ${name}<small>${amount}</small></button>`;
-      }).join("")}</div>
+      ${fame}</div>
     <h2 style="${box(450, 198, 373, 26)}">Genres: tap for more, again to ban</h2>
     <div class="genres" style="${box(450, 232, 373, 212)}">
-      ${Object.entries(PoolRules.GENRES).map(([genre, name]) => {
-        const amount = settings.genres[genre];
-        return `<button data-key="genre ${esc(genre)}" data-genre="${esc(genre)}" class="${["no", "", "more"][amount]}" aria-label="${esc(name)}, ${["never", "normal", "more"][amount]}">
-          ${esc(name)}</button>`;
-      }).join("")}</div>
+      ${genres}</div>
     <div style="${box(450, 450, 373, 230)}display:grid;gap:5px;align-content:start">
-      ${Object.entries(LISTS).map(([key, { label, hint }]) => {
-        const summary = listSummary(key);
-        return `<div><h2>${label}</h2><button class="field ${summary ? "" : "empty"}" data-key="${key}" data-list="${key}" aria-label="${label}: ${esc(summary || "nothing yet")}">${esc(summary || hint)}</button></div>`;
-      }).join("")}</div>
+      ${lists}</div>
     <button id="pool-save" class="ink big" style="${box(28, 686, 540, 88)}">Save and set up a game</button>
     <button id="pool-swap" class="big" style="${box(580, 686, 243, 88)}font-size:21px">Swap with Mac<small>${mailbox.link ? "happens by itself" : waiting ? `${plural(waiting, "change")} to send` : "nothing to send"}</small></button>
-  </div>`);
+  </div>`, poolScreen);
+  if (scrolled) document.getElementById("pool-filters")?.scrollTo(0, scrolled);
   if (focused) main.querySelector(`[data-key="${CSS.escape(focused)}"]`)?.focus();
 
   onAll("[data-decade]", ({ dataset: { decade, step } }) => {

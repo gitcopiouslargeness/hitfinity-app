@@ -57,7 +57,10 @@ function offerUpdate() {
     update.worker.postMessage("take over"); // The page refreshes once that is done.
   } else if (onMenu() && game && !document.getElementById("update-now")) {
     const place = document.body.dataset.screen === "home" ? box(28, 24, 150, 56) : box(228, 696, 190, 56);
-    document.getElementById("stage").insertAdjacentHTML("beforeend", `<button id="update-now" style="${place}font-size:19px">Update now</button>`);
+    const button = (style) => `<button id="update-now" style="${style}">Update now</button>`;
+    // The tall setup screen is full, so there it goes in the row with "New game".
+    if (screenFit.tall && document.body.dataset.screen === "setup") document.getElementById("start").insertAdjacentHTML("afterend", button("position:static"));
+    else document.getElementById("stage").insertAdjacentHTML("beforeend", button(screenFit.tall ? "" : `${place}font-size:19px`));
     on("update-now", () => { update.asked = true; offerUpdate(); });
   }
 }

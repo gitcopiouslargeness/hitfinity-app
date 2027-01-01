@@ -39,8 +39,8 @@ const goesAgain = () => game.result === "unsettled" && isHere(active());
 const currentSong = () => PoolRules.readSong(game.song);
 
 // Every game screen is drawn on the 851 x 800 stage.
-function stage(name, html) {
-  show(name, `<div id="stage">${html}${game?.test && name !== "setup" ? '<div id="test-mark">Test game, test songs only</div>' : ""}</div>`);
+function stage(name, html, again) {
+  show(name, `<div id="stage" class="${screenFit.tall ? "tall" : ""}">${html}${game?.test && name !== "setup" ? '<div id="test-mark">Test game, test songs only</div>' : ""}</div>`, again);
 }
 
 // ---------- history ----------
@@ -157,9 +157,13 @@ function startGame(test) {
 const estimates = {};
 const minutesText = (minutes) => (minutes < 100 ? `${Math.max(5, Math.round(minutes / 5) * 5)} min` : `${Math.round(minutes / 30) / 2} hours`);
 
+const nameInputs = () => setup.names.slice(0, setup.players).map((name, i) =>
+  `<input data-name="${i}" maxlength="10" autocomplete="off" autocapitalize="words" value="${esc(name)}" placeholder="Player ${i + 1}" aria-label="Player ${i + 1}">`).join("");
+
 const testCount = () => songsFor({ test: true, explicit: setup.explicit }).length;
 
 function setupScreen(problem = "") {
+  const scrolled = document.getElementById("setup-top")?.scrollTop ?? 0;
   const needs = estimates[`${setup.players} ${setup.target}`] ??= Rules.estimate(setup.players, setup.target);
   const loaded = pool.pack && !pool.pack.test ? loadedCount() : 0;
   const fits = loaded ? matchingSongs(setup.explicit) : [];
@@ -171,14 +175,13 @@ function setupScreen(problem = "") {
   const stepper = (key, text) => `<div class="stepper"><span>${text}</span>
     <button data-step="-1" data-key="${key}" ${setup[key] <= LIMITS[key][0] ? "disabled" : ""} aria-label="Fewer: ${text}">&minus;</button><output class="u">${setup[key]}</output>
     <button data-step="1" data-key="${key}" ${setup[key] >= LIMITS[key][1] ? "disabled" : ""} aria-label="More: ${text}">+</button></div>`;
-  stage("setup", `
+  stage("setup", screenFit.tall ? tallSetup({ needs, loaded, fits, leftOut, songsText, stepper, problem }) : `
     <img src="logo.svg" alt="" style="${box(28, 10, 74, 74)}">
     <h1 style="${box(116, 22, 560, 60)}font-size:52px">Hitfinity</h1>
     <button id="home" style="${box(713, 22, 110, 52)}font-size:19px">Home</button>
     <h2 style="${box(28, 100, 286, 26)}font-size:20px;margin:0">Who's playing, in turn order</h2>
     <button id="shuffle" style="${box(318, 90, 100, 44)}font-size:18px;padding:0">Shuffle</button>
-    <div class="names ${setup.players > 8 ? "many" : ""}" style="${box(28, 140, 390, 226)}">${setup.names.slice(0, setup.players).map((name, i) =>
-      `<input data-name="${i}" maxlength="10" autocomplete="off" autocapitalize="words" value="${esc(name)}" placeholder="Player ${i + 1}" aria-label="Player ${i + 1}">`).join("")}</div>
+    <div class="names ${setup.players > 8 ? "many" : ""}" style="${box(28, 140, 390, 226)}">${nameInputs()}</div>
     <div style="${box(28, 388, 250, 92)}line-height:1.25"><b id="ready" style="font-size:22px">${loaded ? `${sentence(roughly(fits.length))} match` : "No songs ready"}</b><br><span style="font-size:17px">${songsText}</span></div>
     <button id="song-pool" style="${box(290, 392, 128, 62)}font-size:18px">Song pool</button>
     <button id="explicit" aria-pressed="${setup.explicit}" class="${setup.explicit ? "ink" : ""}" style="${box(28, 490, 390, 58)}font-size:19px">Explicit songs: ${setup.explicit ? "on" : "off"}${leftOut ? `<br><span style="font-size:15px">${sentence(roughly(leftOut))} left out</span>` : ""}</button>
@@ -190,8 +193,9 @@ function setupScreen(problem = "") {
     <svg style="${box(446, 262, 380, 380)}" viewBox="0 0 380 380" aria-hidden="true"><circle cx="190" cy="190" r="186" fill="#17131a"/><g fill="none" stroke="#3a323f" stroke-width="2"><circle cx="190" cy="190" r="166"/><circle cx="190" cy="190" r="150"/><circle cx="190" cy="190" r="134"/></g><circle cx="190" cy="190" r="118" fill="#e9b44c"/></svg>
     <div style="${box(536, 364, 200, 176)}display:flex;flex-direction:column;justify-content:center;text-align:center;gap:5px"><span>First to ${setup.target} wins</span><b class="u" style="font-size:35px">${minutesText(needs.minutes)}</b><span>about ${needs.songs} songs</span></div>
     ${pool.testPack ? `<button id="start-test" style="${box(500, 676, 272, 76)}box-shadow:inset 0 0 0 3px var(--ink);background:none">Try it with test songs<br><span style="font-size:15px">Short game, ${plural(testCount(), "song")}</span></button>` : ""}
-    <div class="links" style="${box(28, 766, 795, 24)}"><a href="https://www.youtube.com/t/terms">YouTube Terms of Service</a><a href="https://policies.google.com/privacy">Google Privacy Policy</a></div>`);
+    <div class="links" style="${box(28, 766, 795, 24)}"><a href="https://www.youtube.com/t/terms">YouTube Terms of Service</a><a href="https://policies.google.com/privacy">Google Privacy Policy</a></div>`, () => setupScreen(document.getElementById("problem").textContent));
 
+  if (scrolled) document.getElementById("setup-top")?.scrollTo(0, scrolled);
   const keep = () => localStorage.setItem("setup", JSON.stringify({ names: setup.names, players: setup.players, target: setup.target }));
   main.querySelectorAll("[data-name]").forEach((input) => input.addEventListener("input", () => {
     setup.names[input.dataset.name] = input.value;
@@ -243,14 +247,14 @@ function askThenStart(test) {
 // ---------- first cards ----------
 
 function firstScreen() {
-  stage("table", `
+  stage("table", screenFit.tall ? tallFirst() : `
     <h1 style="${box(28, 28, 795, 50)}font-size:38px">Everyone's starting year</h1>
     <button id="players" style="${box(693, 24, 130, 52)}font-size:19px">Players</button>
     ${canShare() ? `<button id="share-years" style="${box(573, 84, 250, 52)}font-size:18px">Years on your phone</button>` : ""}
     <p style="${canShare() ? box(28, 82, 530, 56) : box(28, 80, 795, 28)}font-size:20px">Copy yours onto a real card, with the month. It counts toward the ${game.target} you need.</p>
     <div class="rows ${count() > 8 ? "many" : ""}" style="${canShare() ? box(28, 146, 795, 516) : box(28, 118, 795, 540)}">${game.players.map(({ name, cards: [card], left }) =>
       `<div class="${left ? "gone" : ""}"><div class="who ellipsis">${esc(name)}</div><div class="first"><b>${Rules.yearOf(card.date)}<small>${Rules.monthDay(card.date)}</small></b><span>${left ? "Left the game" : isStart(card) ? "Starting card" : `${esc(card.title)}, ${esc(card.artist)}`}</span></div></div>`).join("")}</div>
-    ${isAlone() ? aloneStep(676, 98) : handOver(active().name, 676, 98)}`);
+    ${isAlone() ? aloneStep(676, 98) : handOver(active().name, 676, 98)}`, firstScreen);
   on("next", () => { if (isAlone()) return playersScreen(firstScreen); holdStill(); nextSong(); });
   on("players", () => playersScreen(firstScreen));
   if (canShare()) on("share-years", shareDialog);
@@ -273,7 +277,7 @@ function djScreen() {
   const canSwap = game.message && game.failed !== false; // Only when the video failed, so cutting a clip short is no way to get another song.
   const name = esc(dj().name);
   const guesser = esc(active().name);
-  stage("dj", `
+  stage("dj", screenFit.tall ? tallDj({ name, guesser, canSwap }) : `
     ${situation() ? `<p id="situation" class="ink" style="${box(28, 26, 795, 44)}font-size:20px;border-radius:14px;padding:0 16px;display:flex;align-items:center">${situation()}</p>`
       : `<p style="${box(28, 34, 795, 34)}font-size:24px">${guesser}'s turn. ${standing(active())}.</p>`}
     <div id="dont-look" style="${box(28, 82, 795, 304)}"><h1 style="font-size:86px;line-height:1.2">DON'T LOOK,</h1>
@@ -282,7 +286,7 @@ function djScreen() {
     ${game.message ? `<p role="alert" style="${box(28, 398, 795, 52)}font-size:20px;background:var(--paper);border-radius:16px;padding:4px 16px;display:grid;align-items:center">${esc(game.message)}</p>` : ""}
     <button id="play" class="ink big" style="${game.message ? box(28, 462, 795, 244) : box(28, 402, 795, 304)}font-size:${dj().name.length > 8 ? 42 : 58}px">I'm ${name}. <br>Play it<small style="font-size:21px;margin-top:14px">Only ${name} should tap this. It shows the answer.</small></button>
     <button id="table" style="${box(28, 718, 190, 60)}">See the table</button>
-    ${canSwap ? `<button id="swap" style="${box(583, 718, 240, 60)}">Use a different song</button>` : ""}`);
+    ${canSwap ? `<button id="swap" style="${box(583, 718, 240, 60)}">Use a different song</button>` : ""}`, djScreen);
   on("play", () => {
     if (!document.fullscreenElement) holdStill(); // Only after the app was closed and reopened here.
     game.message = "";
@@ -324,27 +328,29 @@ let angles = [];
 
 function gapLabel(cards, gap) {
   const line = (word, i) => {
-    const small = Rules.monthDay(cards[i].date);
+    const small = shownDay(cards, cards[i]);
     return `<span>${word}${small ? ` ${small},` : ""}</span><b class="u">${Rules.yearOf(cards[i].date)}</b>`;
   };
   return (gap > 0 ? line("after", gap - 1) : "") + (gap < cards.length ? line("before", gap) : "");
 }
 
-function queue() {
+function queue(most = 8) {
   const { active: now } = game;
   const contenders = contending();
   const order = [...contenders.filter((i) => i > now), ...contenders.filter((i) => i < now)].map((i) => game.players[i]);
-  const more = order.length > 8 ? order.length - 7 : 0; // A longer list would run under the record.
-  return `<button id="queue" class="queue" aria-label="See the table"><span>Next</span>${order.slice(0, more ? 7 : 8).map((player, i) =>
+  const more = order.length > most ? order.length - most + 1 : 0; // A longer list would run under the record.
+  return `<button id="queue" class="queue" aria-label="See the table"><span>Next</span>${order.slice(0, more ? most - 1 : most).map((player, i) =>
     `<span class="ellipsis ${i ? "" : "next"}">${esc(player.name)} ${player.cards.length}</span>`).join("")}${more ? `<span>+${more} more</span>` : ""}</button>`;
 }
+
+const yearsOnRecord = (cards) => cards.map((card, i) => `<div class="year" data-card="${i}"><span>${Rules.yearOf(card.date)}<small>${shownDay(cards, card)}</small></span></div>`).join("");
 
 function placeScreen() {
   const { name, cards, usedBadClip } = active();
   const arrow = (path) => `<svg width="22" height="24" viewBox="0 0 22 24" fill="none" stroke="#17131a" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;
-  stage("place", `
+  stage("place", screenFit.tall ? tallPlace({ name, cards, usedBadClip }) : `
     <div id="dial" class="${cards.length > 15 ? "crowded" : ""}"><div class="sheen"></div>
-      ${cards.map((card, i) => `<div class="year" data-card="${i}"><span>${Rules.yearOf(card.date)}<small>${Rules.monthDay(card.date)}</small></span></div>`).join("")}
+      ${yearsOnRecord(cards)}
       <div id="mark" hidden>?</div><div id="label"></div>
       <button class="nudge" data-nudge="-1" aria-label="Earlier" style="left:126px">${arrow("M15 3 5 12l10 9")}</button>
       <button class="nudge" data-nudge="1" aria-label="Later" style="left:494px">${arrow("M7 3l10 9-10 9")}</button></div>
@@ -354,7 +360,7 @@ function placeScreen() {
     ${queue()}
     <button id="bad" style="${box(24, 584, 116, 58)}font-size:17px;padding:4px;line-height:1.15" ${usedBadClip ? "disabled" : ""}>Bad clip<br><span style="font-size:14px">${usedBadClip ? "used" : "once a game"}</span></button>
     <button id="again" class="big" style="${box(24, 652, 150, 124)}font-size:20px">Hear it again</button>
-    <button id="drop" class="ink big" style="${box(645, 652, 182, 124)}">Drop it<small>and see the answer</small></button>`);
+    <button id="drop" class="ink big" style="${box(645, 652, 182, 124)}">Drop it<small>and see the answer</small></button>`, placeScreen);
   aimNeedle();
   showClock();
   onAll("[data-nudge]", ({ dataset }) => {
@@ -398,12 +404,15 @@ function aimNeedle() {
   const { gap } = game;
   const places = cards.length + (gap === null ? 0 : 1);
   const span = Math.min(292, (places - 1) * 38);
-  const angleAt = (i) => 270 - span / 2 + (places > 1 ? (span * i) / (places - 1) : 0);
+  const angleAt = screenFit.tall ? tallAngles(places) : (i) => 270 - span / 2 + (places > 1 ? (span * i) / (places - 1) : 0);
+  // The record's middle, how far out the years sit, where the needle turns, and how far it stops from the question mark.
+  const size = recordSize();
+  const { middle, edge, pivot, stop } = screenFit.tall ? { middle: size / 2, edge: size * 0.408, pivot: [size - 24, 6], stop: 24 } : { middle: 336, edge: EDGE, pivot: [679, 32], stop: 40 };
   const put = (element, angle) => {
     const radians = (angle * Math.PI) / 180;
-    const [x, y] = [336 + EDGE * Math.cos(radians), 336 + EDGE * Math.sin(radians)];
+    const [x, y] = [middle + edge * Math.cos(radians), middle + edge * Math.sin(radians)];
     element.style.transform = `translate(${x}px,${y}px)`;
-    return [x + 89, y + 60]; // On the stage.
+    return [x, y];
   };
   angles = cards.map((_, i) => angleAt(gap !== null && i >= gap ? i + 1 : i));
   main.querySelectorAll(".year").forEach((year, i) => {
@@ -413,17 +422,19 @@ function aimNeedle() {
   const mark = document.getElementById("mark");
   const arm = document.getElementById("arm");
   mark.hidden = gap === null;
+  if (screenFit.tall) Object.assign(arm.style, { left: `${pivot[0]}px`, top: `${pivot[1]}px` });
+  const moved = screenFit.tall ? "" : "translate(89px,60px) "; // The wide record's own place on the stage.
   if (gap === null) {
-    arm.style.width = "92px";
-    arm.style.transform = "translate(89px,60px) rotate(112deg)";
+    arm.style.width = screenFit.tall ? "64px" : "92px";
+    arm.style.transform = `${moved}rotate(112deg)`;
   } else {
     const [x, y] = put(mark, angleAt(gap));
-    const [dx, dy] = [x - 768, y - 92];
-    arm.style.width = `${Math.max(20, Math.hypot(dx, dy) - 40)}px`;
-    arm.style.transform = `translate(89px,60px) rotate(${(Math.atan2(dy, dx) * 180) / Math.PI}deg)`;
+    const [dx, dy] = [x - pivot[0], y - pivot[1]];
+    arm.style.width = `${Math.max(20, Math.hypot(dx, dy) - stop)}px`;
+    arm.style.transform = `${moved}rotate(${(Math.atan2(dy, dx) * 180) / Math.PI}deg)`;
   }
   document.getElementById("label").innerHTML = gap === null
-    ? '<b class="u" style="font-size:29px">Swing the needle</b><span>slide around the record</span>'
+    ? `<b class="u" style="font-size:${screenFit.tall ? 20 : 29}px">Swing the needle</b><span>slide around the record</span>`
     : gapLabel(cards, gap);
   document.getElementById("drop").disabled = gap === null;
 }
@@ -483,8 +494,10 @@ const RESULTS = {
 };
 
 // One groove for each player. The first to reach the white line wins.
+const raceLanes = () => game.players.map((player, i) => ({ name: esc(player.name.slice(0, 8)), cards: player.cards.length, color: player.left ? GONE : COLORS[i], left: Boolean(player.left) })).sort((a, b) => a.left - b.left || b.cards - a.cards);
+
 function race(x, y, size) {
-  const lanes = game.players.map((player, i) => ({ name: esc(player.name.slice(0, 8)), cards: player.cards.length, color: player.left ? GONE : COLORS[i], left: Boolean(player.left) })).sort((a, b) => a.left - b.left || b.cards - a.cards);
+  const lanes = raceLanes();
   const few = lanes.length <= 6;
   const [gap, thick, font] = few ? [32, 26, 19] : lanes.length <= 8 ? [24, 19, 17] : [20, 16, 15];
   return `<svg style="${box(x, y, size, size)}" viewBox="0 0 564 564" role="img" aria-label="First to ${game.target} wins: ${lanes.map((l) => `${l.name} ${l.cards}`).join(", ")}"><circle cx="282" cy="282" r="280" fill="#17131a"/>
@@ -526,18 +539,19 @@ function news() {
 // Whose turn it is, and a button for that player. It never says to hand over the phone: they turn it to the DJ first, so
 // that confused people. No arrows or sides, because play can go around the table either way.
 function handOver(name, y, height) {
+  if (screenFit.tall) return tallHandOver(name);
   const size = name.length > 8 ? 22 : name.length > 5 ? 30 : 38;
   return `<div id="hand-over" style="${box(28, y, 390, height)}"><span>It's</span><div class="u" style="font-size:${size}px">${esc(name)}'s turn</div></div>
     <button class="ink big" id="next" style="${box(430, y, 393, height)}font-size:${name.length > 8 ? 24 : 32}px">I'm ${esc(name)}. <br>Start my turn</button>`;
 }
 
-const aloneStep = (y, height) => `<button class="ink big" id="next" style="${box(28, y, 795, height)}font-size:28px">Bring someone back,<br>or end the game</button>`;
+const aloneStep = (y, height) => screenFit.tall ? tallAlone() : `<button class="ink big" id="next" style="${box(28, y, 795, height)}font-size:28px">Bring someone back,<br>or end the game</button>`;
 
 function nextStep(y, height) {
   if (isAlone()) return aloneStep(y, height);
   const next = goesAgain() ? null : upNext();
   if (next && next.winner === undefined && next.active !== game.active) return handOver(game.players[next.active].name, y, height);
-  return `<button class="ink big" id="next" style="${box(28, y, 795, height)}font-size:32px">${next?.winner === undefined ? `${esc(active().name)} goes again` : "See the winner"}</button>`;
+  return `<button class="ink big" id="next" style="${screenFit.tall ? "height:92px;font-size:24px" : `${box(28, y, 795, height)}font-size:32px`}">${next?.winner === undefined ? `${esc(active().name)} goes again` : "See the winner"}</button>`;
 }
 
 const listNames = (names) => (names.length < 3 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
@@ -565,12 +579,13 @@ function bigMoment(extraBefore) {
 }
 
 // Big and silent. Only a tap moves on, and its button is nowhere near the DJ's, so a double tap can't start the video.
-function momentScreen([headline, ...lines]) {
-  stage("moment", `
+function momentScreen(moment) {
+  const [headline, ...lines] = moment;
+  stage("moment", screenFit.tall ? tallMoment(moment) : `
     <div role="status" style="${box(28, 28, 795, 660)}display:flex;flex-direction:column;justify-content:center;text-align:center;gap:30px">
       <h1 style="font-size:104px;overflow-wrap:anywhere">${headline}</h1>
       ${lines.map((line) => `<p style="font-size:36px;font-weight:800;line-height:1.25;text-wrap:balance">${esc(line)}</p>`).join("")}</div>
-    <button id="on-with-it" class="big" style="${box(234, 714, 383, 66)}color:var(--ink)">On with the game</button>`);
+    <button id="on-with-it" class="big" style="${box(234, 714, 383, 66)}color:var(--ink)">On with the game</button>`, () => momentScreen(moment));
   on("on-with-it", djScreen);
 }
 
@@ -611,9 +626,11 @@ function sameYearBox() {
   const side = later.length ? "before" : "after";
   const verdict = game.result === "wrong" ? `This song came out ${side === "before" ? "first" : "later"}, so it belonged ${side} the other ${year} card.` : reason;
   const chip = (card, label) => `<div class="${label ? "" : "new"}"><b>${Rules.monthDay(card.date) || "Month unknown"}, ${year}</b><span class="ellipsis">${label || "This song"}${label && !isStart(card) ? `: ${esc(card.title)}` : ""}</span></div>`;
-  return `<div id="same-year" style="${box(28, 476, 795, 158)}"><p><b>${earlier.length + later.length > 1 ? head.replace("Both", "All three") : head}</b> ${verdict}</p>
+  return `<div id="same-year" style="${screenFit.tall ? "" : box(28, 476, 795, 158)}"><p><b>${earlier.length + later.length > 1 ? head.replace("Both", "All three") : head}</b> ${verdict}</p>
     <div class="order">${[...earlier.map((card) => chip(card, owner)), chip(game.revealed, ""), ...later.map((card) => chip(card, owner))].join(`<i>${settledBy ? "then" : "or"}</i>`)}</div></div>`;
 }
+
+const wrongButton = () => `<button id="wrong" class="${game.reported ? "ink" : ""}">${game.reported ? "Reported" : "Something's wrong"}</button>`;
 
 function revealScreen() {
   const [headline, detail] = news();
@@ -621,11 +638,11 @@ function revealScreen() {
   const long = title.length + artist.length > 60;
   const tie = Boolean(game.sameYear);
   const canChange = !isWon() || present().length < count(); // Once it's won, only a mistake can be undone.
-  stage("reveal", `
+  stage("reveal", screenFit.tall ? tallReveal({ headline, detail, long, tie, canChange }) : `
     <h1 style="${box(28, 30, 380, 84)}font-size:30px;display:flex;align-items:center">${esc(RESULTS[game.result](active().name))}</h1>
     <div style="${box(28, tie ? 112 : 128, 380, tie ? 356 : 474)}overflow:hidden">
       <div class="u" style="font-size:104px;letter-spacing:-7px;line-height:.95">${Rules.yearOf(date)}</div>
-      <div id="date-row" style="margin-top:${tie ? 2 : 8}px"><span>${Rules.monthDay(date)}</span><button id="wrong" class="${game.reported ? "ink" : ""}">${game.reported ? "Reported" : "Something's wrong"}</button></div>
+      <div id="date-row" style="margin-top:${tie ? 2 : 8}px"><span>${Rules.monthDay(date)}</span>${wrongButton()}</div>
       <div class="u" id="title" style="font-size:${long ? 24 : 32}px;margin-top:${tie ? 8 : 18}px;line-height:1.14;overflow-wrap:anywhere">${esc(title)}</div>
       <div id="artist" style="font-size:${long ? 21 : 27}px;margin-top:10px">${esc(artist)}</div></div>
     ${tie ? race(484, 20, 290) : race(424, 24, 410)}
@@ -633,7 +650,7 @@ function revealScreen() {
     <div style="${tie ? box(424, 318, 410, 150) : box(424, 444, 410, 160)}text-align:center"><div class="u" id="headline" style="font-size:${headline.length > 20 ? 20 : 25}px">${headline}</div><div id="detail" style="font-size:${detail.length > 40 ? 17 : 20}px;line-height:1.2;margin-top:6px">${detail}</div>
       <button id="table" style="height:52px;margin-top:10px;font-size:18px;padding:0 24px">See the table</button>
       ${canChange ? '<button id="players" style="height:52px;margin:10px 0 0 6px;font-size:18px;padding:0 24px">Players</button>' : ""}</div>
-    ${tie ? nextStep(650, 124) : nextStep(626, 148)}`);
+    ${tie ? nextStep(650, 124) : nextStep(626, 148)}`, revealScreen);
   on("next", advance);
   on("wrong", reportDialog);
   on("table", () => tableScreen(revealScreen));
@@ -685,15 +702,16 @@ function playersScreen(back, { chosen = null, message = "" } = {}) {
   const canLeave = !alone && !isWon();
   const text = message || (alone ? "Bring someone back, or end the game with no winner."
     : canLeave ? "Someone has to go? Tap their name." : "The game is won. You can still bring someone back.");
-  stage("players", `
+  const seats = game.players.map((player, i) => `<div class="seat ${player.left ? "gone" : ""}">
+      <button class="name" data-seat="${i}" aria-expanded="${chosen === i}" ${player.left || !canLeave ? "disabled" : ""}><span class="ellipsis">${esc(player.name)}</span><small>${player.left ? `Left with ${plural(player.cards.length, "card")}` : standing(player)}</small></button>
+      ${player.left ? `<button class="act" data-return="${i}">Bring back</button>` : chosen === i && canLeave ? '<button id="leave-game" class="act ink hold"><span>Leave the game<small>hold for 2 seconds</small></span></button>' : ""}</div>`).join("");
+  stage("players", screenFit.tall ? tallPlayers({ alone, text, seats }) : `
     <h1 style="${box(28, 28, 795, 50)}font-size:38px">${alone ? `Only ${esc(present()[0].name)} is left` : "Players"}</h1>
     <p id="players-text" role="status" style="${box(28, 84, 795, 30)}font-size:20px">${esc(text)}</p>
-    <div id="seats" style="${box(28, 124, 795, 560)}">${game.players.map((player, i) => `<div class="seat ${player.left ? "gone" : ""}">
-      <button class="name" data-seat="${i}" aria-expanded="${chosen === i}" ${player.left || !canLeave ? "disabled" : ""}><span class="ellipsis">${esc(player.name)}</span><small>${player.left ? `Left with ${plural(player.cards.length, "card")}` : standing(player)}</small></button>
-      ${player.left ? `<button class="act" data-return="${i}">Bring back</button>` : chosen === i && canLeave ? '<button id="leave-game" class="act ink hold"><span>Leave the game<small>hold for 2 seconds</small></span></button>' : ""}</div>`).join("")}</div>
+    <div id="seats" style="${box(28, 124, 795, 560)}">${seats}</div>
     ${alone ? `<button id="end-game" class="ink big hold" style="${box(28, 702, 560, 76)}"><span>End game<small>hold for 2 seconds</small></span></button>
       <button id="back" style="${box(602, 702, 221, 76)}">Back</button>`
-    : `<button id="back" class="ink big" style="${box(28, 702, 795, 76)}">Back to the game</button>`}`);
+    : `<button id="back" class="ink big" style="${box(28, 702, 795, 76)}">Back to the game</button>`}`, () => playersScreen(back, { chosen, message }));
   onAll("[data-seat]", ({ dataset }) => playersScreen(back, { chosen: Number(dataset.seat) === chosen ? null : Number(dataset.seat) }));
   onAll("[data-return]", ({ dataset }) => setLeft(Number(dataset.return), false, back));
   onHold("leave-game", () => setLeft(chosen, true, back));
@@ -751,12 +769,12 @@ function closeGame(note) {
 function quitScreen(back) {
   if (game.test) return closeGame("The test game is over. It doesn't count.");
   if (!game.turns.length) return closeGame("The game is over. Nobody had guessed yet.");
-  stage("quit", `
+  stage("quit", screenFit.tall ? tallQuit() : `
     <h1 style="${box(28, 60, 795, 70)}font-size:48px;text-align:center">Should this game count?</h1>
     <p style="${box(28, 146, 795, 70)}font-size:22px;line-height:1.4;text-align:center">It ends now, with no winner.<br>Either way, songs you heard never come back.</p>
     <button id="quit-save" class="ink big" style="${box(28, 250, 795, 150)}font-size:34px">Save it to the stats<small style="font-size:20px">Everyone's guesses count</small></button>
     <button id="quit-discard" class="big" style="${box(28, 416, 795, 120)}font-size:28px">Throw it away<small style="font-size:20px">As if it was never played. This can't be undone.</small></button>
-    <button id="back" style="${box(228, 600, 395, 76)}font-size:22px">Keep playing</button>`);
+    <button id="back" style="${box(228, 600, 395, 76)}font-size:22px">Keep playing</button>`, () => quitScreen(back));
   on("quit-save", endWithoutWinner);
   on("quit-discard", () => closeGame("The game was thrown away."));
   on("back", () => back());
@@ -769,20 +787,22 @@ function tableScreen(back) {
   const canShow = canShare() && game.screen !== "place"; // Not while the clock runs.
   const canQuit = !isWon(); // Once it's won, the winner's screen is one tap away.
   const size = count() > 8 && longest > 11 ? "compact many" : count() > 5 && longest > 10 ? "compact" : count() <= 4 && longest <= 16 ? "roomy" : "";
-  stage("table", `
-    <h1 style="${box(28, 28, 300, 50)}font-size:38px">The table</h1>
-    ${canShow ? `<button id="share-years" style="${box(340, 24, 250, 52)}font-size:18px">Years on your phone</button>` : ""}
-    <p style="${box(600, 34, 223, 40)}text-align:right;font-size:20px">First to ${game.target} wins</p>
-    <div class="rows ${size}" style="${box(28, 88, 795, 600)}">${game.players.map(({ name, cards, left }, i) => `<div class="${left ? "gone" : i === game.active ? "active" : ""}">
+  const rows = game.players.map(({ name, cards, left }, i) => `<div class="${left ? "gone" : i === game.active ? "active" : ""}">
       <div class="who"><div class="ellipsis">${esc(name)}</div><small>${left ? `${plural(cards.length, "card")}, left` : standing({ cards })}</small></div>
       <div class="cards">${cards.map((card) => {
         const small = Rules.monthDay(card.date);
         const fresh = back === revealScreen && i === game.active && game.result === "right" && card.id === game.revealed.id;
         return `<span class="${fresh ? "new" : ""}">${Rules.yearOf(card.date)}${small ? `<small>${small}</small>` : ""}</span>`;
-      }).join("")}</div></div>`).join("")}</div>
+      }).join("")}</div></div>`).join("");
+  stage("table", screenFit.tall ? tallTable({ rows, canShow, canQuit }) : `
+    <h1 style="${box(28, 28, 300, 50)}font-size:38px">The table</h1>
+    ${canShow ? `<button id="share-years" style="${box(340, 24, 250, 52)}font-size:18px">Years on your phone</button>` : ""}
+    <p style="${box(600, 34, 223, 40)}text-align:right;font-size:20px">First to ${game.target} wins</p>
+    <div class="rows ${size}" style="${box(28, 88, 795, 600)}">${rows}</div>
     <button id="back" class="ink big" style="${canQuit ? box(28, 702, 409, 76) : box(28, 702, 610, 76)}">Back to the game</button>
     ${canQuit ? `<button id="quit" class="hold" style="${box(451, 702, 187, 76)}"><span>Quit game<small>hold for 2 seconds</small></span></button>` : ""}
-    <button id="leave" style="${box(652, 702, 171, 76)}">Main menu</button>`);
+    <button id="leave" style="${box(652, 702, 171, 76)}">Main menu</button>`, () => tableScreen(back));
+  main.querySelector(".tall .rows .active")?.scrollIntoView({ block: "nearest" });
   on("back", () => back());
   if (canShow) on("share-years", shareDialog);
   onHold("quit", () => quitScreen(back));
@@ -800,12 +820,12 @@ function endGame() {
 
 function outScreen() {
   if (game.test) return testOverScreen();
-  stage("out", `
+  stage("out", screenFit.tall ? tallOut() : `
     <h1 style="${box(28, 60, 795, 170)}font-size:54px">No new songs left</h1>
     <p style="${box(28, 220, 795, 160)}font-size:24px;line-height:1.4">Every other song has been heard, is filtered out, or is from an album already in this game. Songs never repeat. The game is saved. Load more songs, then carry on from here.</p>
     <button id="song-pool" class="ink big" style="${box(28, 420, 795, 120)}">Song pool</button>
     <button id="carry-on" class="big" style="${box(28, 560, 390, 100)}">Carry on</button>
-    <button id="table" class="big" style="${box(433, 560, 390, 100)}">See the table</button>`);
+    <button id="table" class="big" style="${box(433, 560, 390, 100)}">See the table</button>`, outScreen);
   on("song-pool", () => poolHomeScreen());
   on("carry-on", () => nextSong());
   on("table", () => tableScreen(outScreen));
@@ -813,12 +833,12 @@ function outScreen() {
 
 // A test game ends here, because its few songs don't repeat either.
 function testOverScreen() {
-  stage("out", `
+  stage("out", screenFit.tall ? tallTestOver() : `
     <h1 style="${box(28, 34, 795, 60)}font-size:44px;text-align:center">That's every test song</h1>
     <p style="${box(28, 104, 795, 60)}font-size:21px;text-align:center">Songs don't repeat, so this test game ends here.<br>${leaderText()}.</p>
     ${race(190, 184, 470)}
     <button id="new" class="ink big" style="${box(228, 682, 395, 94)}">New game</button>
-    <button id="table" style="${box(28, 712, 170, 64)}">See the table</button>`);
+    <button id="table" style="${box(28, 712, 170, 64)}">See the table</button>`, outScreen);
   on("table", () => tableScreen(outScreen));
   on("new", endGame);
 }
