@@ -79,8 +79,17 @@ const PoolRules = (() => {
 
   // A song without a clear familiarity counts as the kind wanted least, so it stays out when any kind is switched off.
   const familiarityAmount = (song, settings) => settings.familiarity[song.tags?.familiarity] ?? Math.min(...Object.values(settings.familiarity));
+  // Banning every genre but one, or all but those on "More", asks for only those. Then a song needs just one of them, since
+  // most songs have a second genre that is banned. Otherwise one banned genre keeps a song out.
+  function genreSwitchedOff(song, settings) {
+    const genres = song.tags?.genres ?? [];
+    const amounts = Object.values(settings.genres);
+    const kept = amounts.filter((amount) => amount > 0);
+    const onlyKept = kept.length > 0 && kept.length < amounts.length && (kept.length === 1 || kept.every((amount) => amount === 2));
+    return onlyKept ? !genres.some((genre) => settings.genres[genre] > 0) : genres.some((genre) => settings.genres[genre] === 0);
+  }
   const isSwitchedOff = (song, settings) => !settings.decades[decadeOf(song)] || familiarityAmount(song, settings) === 0
-    || (song.tags?.genres ?? []).some((genre) => settings.genres[genre] === 0);
+    || genreSwitchedOff(song, settings);
   const isBanned = (song, settings) => isSwitchedOff(song, settings) || settings.never_include.some((entry) => matches(entry, song));
 
   // Songs a game may use right now.
