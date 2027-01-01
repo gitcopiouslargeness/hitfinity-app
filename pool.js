@@ -93,7 +93,7 @@ function poolHomeScreen() {
       : ready && settings.never_include.length ? " Names under Never include are kept out too, but aren't counted here, so the number can't give them away." : ""}</p>
     <button id="pool-swap" class="big" style="${row(0)}">Swap with Mac<small>${mailbox.link ? "Happens by itself. Tap to see how it went" : "Load new songs, or send your choices"}</small></button>
     <button id="pool-steer" class="big" style="${row(1)}">Filter and steer<small>Shows what the pool leans toward, never the songs</small></button>
-    <button id="pool-labels" class="big" style="${row(2)}">Label played songs<small>Say how well known they really were</small></button>
+    <button id="pool-labels" class="big" style="${row(2)}">Label played songs<small>Fix how well known they were, and what's hip-hop</small></button>
     ${lines ? `<button id="pool-lines" class="big" style="${row(3)}">Preview song lines<small>${plural(lines, "line")} for the end of a game</small></button>` : ""}
     <button id="pool-done" class="ink big" style="${lines ? box(28, 680, 795, 94) : box(28, 666, 795, 108)}">Set up a game</button>
   </div>`);
@@ -300,7 +300,7 @@ function swapDialog(message = "") {
 const phoneContent = () => ({
   format: 1, kind: "phone", made_at: new Date().toISOString(),
   changes: pool.changes, heard: load("heard") ?? [], flags: load("flags") ?? [], games: load("games") ?? [], labels: load("labels") ?? [],
-  line_answers: load("lineAnswers") ?? [], reports: load("reports") ?? [],
+  hip_hop: load("hipHop") ?? [], line_answers: load("lineAnswers") ?? [], reports: load("reports") ?? [],
 });
 
 async function sendToMac() {
