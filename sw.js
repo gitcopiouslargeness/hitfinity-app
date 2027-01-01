@@ -2,8 +2,8 @@
 // Keeps one whole build of the app on the phone and opens it from there, also without a connection. A new build is
 // downloaded beside it and waits until update.js says it may take over, so old and new files never mix.
 // A file that isn't in FILES doesn't work offline. Never touches requests to YouTube or the mailbox.
-const CACHE = "hitfinity-41";
-const FILES = ["./", "rules.js?v=41", "pool-rules.js?v=41", "app.js?v=41", "tall.js?v=41", "tall.css?v=41", "sounds.js?v=41", "player.js?v=41", "pool.js?v=41", "labels.js?v=41", "lines.js?v=41", "mailbox.js?v=41", "qr.js?v=41", "share.js?v=41", "wheel.js?v=41", "home.js?v=41", "update.js?v=41", "ending.js?v=41", "ending.css?v=41", "game.js?v=41", "game.css?v=41", "pool.css?v=41",
+const CACHE = "hitfinity-42";
+const FILES = ["./", "rules.js?v=42", "pool-rules.js?v=42", "app.js?v=42", "tall.js?v=42", "tall.css?v=42", "sounds.js?v=42", "player.js?v=42", "pool.js?v=42", "labels.js?v=42", "lines.js?v=42", "mailbox.js?v=42", "group.js?v=42", "qr.js?v=42", "share.js?v=42", "wheel.js?v=42", "home.js?v=42", "update.js?v=42", "ending.js?v=42", "ending.css?v=42", "game.js?v=42", "game.css?v=42", "pool.css?v=42",
   "fonts/dm-sans.woff2", "fonts/unbounded.woff2", "fonts/press-start-2p.woff2", "manifest.webmanifest", "logo.svg", "logo-192.png", "logo-512.png"];
 
 const BUILD = CACHE.split("-")[1];
@@ -32,7 +32,7 @@ self.addEventListener("fetch", (event) => {
   const { request } = event;
   if (request.method !== "GET" || new URL(request.url).origin !== location.origin) return;
   event.respondWith((async () => {
-    if (request.mode === "navigate" && /\/(board|years)\.html$/.test(new URL(request.url).pathname)) return fetch(request); // The leaderboard and a player's own years are pages of their own.
+    if (request.mode === "navigate" && /\/(board|years|privacy)\.html$/.test(new URL(request.url).pathname)) return fetch(request); // Pages of their own.
     const saved = await (await caches.open(CACHE)).match(request.mode === "navigate" ? "./" : request);
     return saved ?? fetch(request);
   })());

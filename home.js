@@ -149,11 +149,13 @@ function homeScreen({ note = "", opens = false } = {}) {
       <button id="new-game" class="big rise" style="${box(583, 504, 240, 168)}">New game</button>`
     : `<button id="new-game" class="ink big rise" style="${box(28, 504, 795, 168)}font-size:58px">New game</button>`}
     ${mailbox.state.leaderboard ? `<button id="leaderboard" class="rise" style="${box(28, 688, 390, 82)}font-size:25px">Leaderboard</button>` : ""}
-    <button id="song-pool" class="rise" style="${mailbox.state.leaderboard ? box(433, 688, 390, 82) : box(28, 688, 795, 82)}font-size:25px">Song pool</button>`), () => homeScreen({ note }));
+    <button id="song-pool" class="rise" style="${mailbox.state.leaderboard ? box(433, 688, 390, 82) : isNewPhone() ? box(28, 688, 390, 82) : box(28, 688, 795, 82)}font-size:25px">Song pool</button>
+    ${isNewPhone() ? `<button id="invite" class="rise" style="${box(433, 688, 390, 82)}font-size:25px">I have an invitation</button>` : ""}`), () => homeScreen({ note }));
   if (mailbox.state.leaderboard) on("leaderboard", openLeaderboard);
   if (paused) on("continue", () => { holdStill(); resume(); });
   on("new-game", () => setupScreen());
   on("song-pool", () => poolHomeScreen());
+  if (isNewPhone()) on("invite", () => inviteDialog());
   const draw = openingPainter();
   if (opens && !matchMedia("(prefers-reduced-motion: reduce)").matches) playOpening(draw);
   else draw(OPENING_MS);

@@ -245,7 +245,7 @@ function winScreen(message = "") {
       <div id="scores" style="grid-template-columns:repeat(${columns},auto);font-size:${size}px">${lanes.map((lane) => `<span style="color:${lane.color}">${lane.name} ${lane.cards}</span>`).join("")}</div></div>
     <button id="table" class="px menu" style="${tall ? box(14, under(56), 88, 46) : box(28, 706, 210, 76)}">Table</button>
     <button id="new" class="px menu" style="${tall ? `${box(112, under(56), screenFit.width - 224, 46)}font-size:16px` : `${box(252, 706, 347, 76)}font-size:26px`}">New game</button>
-    ${game.test ? "" : `<button id="label-songs" class="px menu" style="${tall ? box(screenFit.width - 102, under(56), 88, 46) : box(613, 706, 210, 76)}">Label<br>songs</button>`}`, () => winScreen(message));
+    ${game.test || inGroup() ? "" : `<button id="label-songs" class="px menu" style="${tall ? box(screenFit.width - 102, under(56), 88, 46) : box(613, 706, 210, 76)}">Label<br>songs</button>`}`, () => winScreen(message));
 
   const canvas = document.getElementById("ending");
   const typed = document.getElementById("credits-line");
@@ -262,6 +262,6 @@ function winScreen(message = "") {
 
   if (line) on("win-line", () => playWinningLine(line, winScreen));
   on("table", () => tableScreen(() => winScreen()));
-  if (!game.test) on("label-songs", () => labelsScreen(() => winScreen()));
+  if (!game.test && !inGroup()) on("label-songs", () => labelsScreen(() => winScreen()));
   on("new", endGame);
 }

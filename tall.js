@@ -37,7 +37,7 @@ const tallHome = ({ note, paused }) => `<div style="height:${recordPlace().top +
   ${paused ? `<button id="continue" class="ink big rise" style="height:104px;font-size:36px">Continue<small>${isHere(active()) ? `${esc(active().name)}'s turn, first` : "First"} to ${game.target}</small></button>
     <button id="new-game" class="big rise" style="height:58px;font-size:22px">New game</button>`
   : `<button id="new-game" class="ink big rise" style="height:140px;font-size:38px">New game</button>`}
-  <div class="row rise">${mailbox.state.leaderboard ? '<button id="leaderboard" class="grow" style="height:66px;font-size:19px">Leaderboard</button>' : ""}<button id="song-pool" class="grow" style="height:66px;font-size:19px">Song pool</button></div>`;
+  <div class="row rise">${mailbox.state.leaderboard ? '<button id="leaderboard" class="grow" style="height:66px;font-size:19px">Leaderboard</button>' : ""}<button id="song-pool" class="grow" style="height:66px;font-size:19px">Song pool</button>${isNewPhone() ? '<button id="invite" class="grow" style="height:66px;font-size:19px">I have an invitation</button>' : ""}</div>`;
 
 const tallSetup = ({ needs, loaded, fits, leftOut, songsText, stepper, problem }) => `
   <div class="row"><img src="logo.svg" alt="" width="40" height="40"><h1 class="grow" style="font-size:26px">Hitfinity</h1><button id="home">Home</button></div>
@@ -169,12 +169,12 @@ const tallTestOver = () => `<h1 class="middle">That's every test song</h1>
 const tallPoolHome = ({ ready, lines }) => `<div id="pool" class="tall">
   <h1>Song pool</h1><div class="grow"></div>
   <h1 id="pool-ready" style="font-size:44px;text-align:left">${ready.toLocaleString("en-US")} loaded</h1>
-  <p id="pool-matching" style="font-size:19px">${ready ? `${sentence(roughly(matching(setup.explicit)))} match your filters, with explicit songs ${setup.explicit ? "on" : "off"}.` : "Load songs from the Mac to get started."}</p>
+  <p id="pool-matching" style="font-size:19px">${ready ? `${sentence(roughly(matching(setup.explicit)))} match your filters, with explicit songs ${setup.explicit ? "on" : "off"}.` : noSongsYet()}</p>
   <p style="font-size:16px">${ready ? "You haven't heard any of these. A game deals only the ones that match." : ""}${pool.pack?.test ? " These are test songs."
     : ready && pool.settings.never_include.length ? " Names under Never include are kept out too, but aren't counted here, so the number can't give them away." : ""}</p><div class="grow"></div>
-  <button id="pool-swap" class="big" style="height:74px">Swap with Mac<small>${mailbox.link ? "Happens by itself. Tap to see how it went" : "Load new songs, or send your choices"}</small></button>
+  <button id="pool-swap" class="big" style="height:74px">${swapButton()}</button>
   <button id="pool-steer" class="big" style="height:74px">Filter and steer<small>What the pool leans toward, never the songs</small></button>
-  <button id="pool-labels" class="big" style="height:74px">Label played songs<small>Fix how well known they were, and what's hip-hop</small></button>
+  ${inGroup() ? "" : '<button id="pool-labels" class="big" style="height:74px">Label played songs<small>Fix how well known they were, and what\'s hip-hop</small></button>'}
   ${lines ? `<button id="pool-lines" class="big" style="height:74px">Preview song lines<small>${plural(lines, "line")} for the end of a game</small></button>` : ""}
   <button id="pool-done" class="ink big" style="height:74px;font-size:24px">Set up a game</button></div>`;
 
@@ -187,7 +187,7 @@ const tallPool = ({ typed, decades, fame, genres, lists }) => `<div id="pool" cl
     <h2>How much from each decade</h2><div>${decades}</div>
     <h2>How well known</h2><div class="fame">${fame}</div>
     <h2>Genres: tap for more, again to ban</h2><div class="genres">${genres}</div>${lists}</div>
-  <div class="row"><button id="pool-swap" style="height:62px;line-height:1.15">Swap<br>with Mac</button><button id="pool-save" class="ink big grow" style="height:62px;font-size:19px">Save and set up a game</button></div></div>`;
+  <div class="row"><button id="pool-swap" style="height:62px;line-height:1.15">${inGroup() ? "Your<br>group" : "Swap<br>with Mac"}</button><button id="pool-save" class="ink big grow" style="height:62px;font-size:19px">Save and set up a game</button></div></div>`;
 
 const tallLabels = ({ list, games }) => `<div id="pool" class="tall">
   <h1 style="font-size:26px">Label played songs</h1>

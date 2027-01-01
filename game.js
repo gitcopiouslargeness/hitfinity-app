@@ -169,7 +169,7 @@ function setupScreen(problem = "") {
   const fits = loaded ? matchingSongs(setup.explicit) : [];
   const leftOut = loaded ? matching(true) - fits.length : 0;
   const can = PoolRules.dealable(fits);
-  const songsText = !loaded ? "Load real songs in Song pool."
+  const songsText = !loaded ? inGroup() ? noSongsYet() : "Load real songs in Song pool."
     : can.songs < needs.songs ? `This game may need ${needs.songs} that fit your filters, so it could stop early.`
       : can.artists < needs.songs ? "Enough for this game, but an artist may come up twice." : "Songs that fit your filters. Enough for this game.";
   const stepper = (key, text) => `<div class="stepper"><span>${text}</span>
@@ -237,7 +237,7 @@ function askThenStart(test) {
   if (load("agreed")) return checkGame();
   openDialog(`<h1>Songs play through YouTube</h1>
     <p>To play, you agree to the <a href="https://www.youtube.com/t/terms">YouTube Terms of Service</a>. YouTube handles your data as the <a href="https://policies.google.com/privacy">Google Privacy Policy</a> says.</p>
-    <p>Hitfinity keeps names, results and heard songs on this phone. They leave it only for your Mac: in a file you send, or locked, if you connect the two. Names, years, won songs and guesses also go, locked, to players who scan the code for their own phone, if you show it.</p>
+    <p>Hitfinity keeps names, results and heard songs on this phone. ${inGroup() ? 'They go, locked, to the other phones in your group. The computer that makes the songs gets only which ones you played. <a href="privacy.html" target="_blank" rel="noopener">What happens with your data</a>.' : "They leave it only for your Mac: in a file you send, or locked, if you connect the two."} Names, years, won songs and guesses also go, locked, to players who scan the code for their own phone, if you show it.</p>
     <button id="agree" class="ink wide">I agree</button><button id="not-now" class="wide">Not now</button>`, {
     agree: () => { localStorage.setItem("agreed", JSON.stringify(new Date().toISOString())); checkGame(); },
     "not-now": () => dialog.close(),
@@ -668,7 +668,7 @@ const PROBLEMS = {
 // Only once the answer shows, so it gives nothing away. It never changes the turn, and it has nothing to do with "Bad clip".
 function reportDialog() {
   openDialog(`<h1>What's wrong?</h1>
-    <p>${game.test ? "This is a test song, so your Mac won't hear about it." : "Your Mac gets this after the game. The turn stays as it is."}</p>
+    <p>${game.test ? "This is a test song, so nobody hears about it." : `${inGroup() ? "The computer that makes your songs" : "Your Mac"} gets this after the game. The turn stays as it is.`}</p>
     ${Object.entries(PROBLEMS).map(([kind, [name, hint]]) => `<button id="wrong-${kind}" class="wide ${game.reported === kind ? "ink" : ""}" aria-pressed="${game.reported === kind}"><span><b>${name}</b><br>${hint}</span></button>`).join("")}
     ${game.reported ? '<button id="wrong-undo" class="wide">Take the report back</button>' : ""}
     <button id="wrong-close" class="wide">Close</button>`, {

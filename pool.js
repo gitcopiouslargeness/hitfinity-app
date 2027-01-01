@@ -80,27 +80,31 @@ function listSummary(key) {
   return entries.join(", ");
 }
 
+const noSongsYet = () => (inGroup() ? "The songs are on their way." : "Load songs from the Mac to get started.");
+// A group's phones have no Mac of their own, and only the answers of whoever fills the pool count as labels.
+const swapButton = () => (inGroup() ? `Your group<small>${esc(groupName())}. New songs come by themselves</small>` : `Swap with Mac<small>${mailbox.link ? "Happens by itself. Tap to see how it went" : "Load new songs, or send your choices"}</small>`);
+
 function poolHomeScreen() {
   const { settings } = pool;
   const ready = loadedCount();
-  const lines = songLines().length;
+  const lines = inGroup() ? 0 : songLines().length;
   const row = (n) => box(28, 360 + n * (lines ? 78 : 98), 795, lines ? 70 : 88);
   if (screenFit.tall) show("pool-home", tallPoolHome({ ready, lines }), poolHomeScreen);
   else show("pool-home", `<div id="pool">
     <h1 style="${box(28, 22, 480, 60)}font-size:46px">Song pool</h1>
     <h1 id="pool-ready" style="${box(28, 130, 795, 90)}font-size:72px;text-align:left">${ready.toLocaleString("en-US")} loaded</h1>
-    <p id="pool-matching" style="${box(28, 224, 795, 34)}font-size:25px">${ready ? `${sentence(roughly(matching(setup.explicit)))} match your filters, with explicit songs ${setup.explicit ? "on" : "off"}.` : "Load songs from the Mac to get started."}</p>
+    <p id="pool-matching" style="${box(28, 224, 795, 34)}font-size:25px">${ready ? `${sentence(roughly(matching(setup.explicit)))} match your filters, with explicit songs ${setup.explicit ? "on" : "off"}.` : noSongsYet()}</p>
     <p style="${box(28, 266, 795, 90)}font-size:20px;line-height:1.35">${ready ? "You haven't heard any of these. A game deals only the ones that match." : ""}${pool.pack?.test ? " These are test songs."
       : ready && settings.never_include.length ? " Names under Never include are kept out too, but aren't counted here, so the number can't give them away." : ""}</p>
-    <button id="pool-swap" class="big" style="${row(0)}">Swap with Mac<small>${mailbox.link ? "Happens by itself. Tap to see how it went" : "Load new songs, or send your choices"}</small></button>
+    <button id="pool-swap" class="big" style="${row(0)}">${swapButton()}</button>
     <button id="pool-steer" class="big" style="${row(1)}">Filter and steer<small>Shows what the pool leans toward, never the songs</small></button>
-    <button id="pool-labels" class="big" style="${row(2)}">Label played songs<small>Fix how well known they were, and what's hip-hop</small></button>
+    ${inGroup() ? "" : `<button id="pool-labels" class="big" style="${row(2)}">Label played songs<small>Fix how well known they were, and what's hip-hop</small></button>`}
     ${lines ? `<button id="pool-lines" class="big" style="${row(3)}">Preview song lines<small>${plural(lines, "line")} for the end of a game</small></button>` : ""}
     <button id="pool-done" class="ink big" style="${lines ? box(28, 680, 795, 94) : box(28, 666, 795, 108)}">Set up a game</button>
   </div>`, poolHomeScreen);
   on("pool-swap", () => swapDialog());
   on("pool-steer", () => poolScreen());
-  on("pool-labels", () => labelsScreen());
+  if (!inGroup()) on("pool-labels", () => labelsScreen());
   if (lines) on("pool-lines", () => linesScreen());
   on("pool-done", () => setupScreen());
 }
@@ -128,7 +132,7 @@ function poolScreen() {
     return `<button data-key="genre ${esc(genre)}" data-genre="${esc(genre)}" class="${["no", "", "more"][amount]}" aria-label="${esc(name)}, ${["never", "normal", "more"][amount]}">
           ${esc(name)}</button>`;
   }).join("");
-  const lists = Object.entries(LISTS).map(([key, { label, hint }]) => {
+  const lists = Object.entries(LISTS).filter(([key]) => !inGroup() || key !== "seed_playlists").map(([key, { label, hint }]) => {
     const summary = listSummary(key);
     return `<div><h2>${label}</h2><button class="field ${summary ? "" : "empty"}" data-key="${key}" data-list="${key}" aria-label="${label}: ${esc(summary || "nothing yet")}">${esc(summary || hint)}</button></div>`;
   }).join("");
@@ -150,7 +154,7 @@ function poolScreen() {
     <div style="${box(450, 450, 373, 230)}display:grid;gap:5px;align-content:start">
       ${lists}</div>
     <button id="pool-save" class="ink big" style="${box(28, 686, 540, 88)}">Save and set up a game</button>
-    <button id="pool-swap" class="big" style="${box(580, 686, 243, 88)}font-size:21px">Swap with Mac<small>${mailbox.link ? "happens by itself" : waiting ? `${plural(waiting, "change")} to send` : "nothing to send"}</small></button>
+    <button id="pool-swap" class="big" style="${box(580, 686, 243, 88)}font-size:21px">${inGroup() ? "Your group" : "Swap with Mac"}<small>${mailbox.link ? "happens by itself" : waiting ? `${plural(waiting, "change")} to send` : "nothing to send"}</small></button>
   </div>`, poolScreen);
   if (scrolled) document.getElementById("pool-filters")?.scrollTo(0, scrolled);
   if (focused) main.querySelector(`[data-key="${CSS.escape(focused)}"]`)?.focus();
@@ -200,7 +204,7 @@ function applyWords(after) {
     !lines.length && "I didn't find a decade, genre or type of song in that, so those stay the same.",
     heard.onlyGenre && "I set that genre to more. To get nothing else, ban the other genres.",
     heard.explicit && "Explicit songs are switched on or off for each game night, not here.",
-    "This changes your games. To change which songs get added, ask for it in the project chat.",
+    !inGroup() && "This changes your games. To change which songs get added, ask for it in the project chat.",
   ].filter(Boolean);
   openDialog(`
     <h1>Here's what I heard</h1>
@@ -276,6 +280,7 @@ function phoneFileName(now = new Date()) {
 }
 
 function swapDialog(message = "") {
+  if (inGroup()) return groupDialog(message);
   const waiting = unsent();
   const { pack } = pool;
   const loaded = pack

@@ -5,7 +5,7 @@
 // It works only between games, and nothing in a game waits for it. pool/mailbox.py does the same on the Mac.
 
 const mailbox = {
-  link: load("mailboxLink"), // { host, secret }, once the phone is connected.
+  link: load("mailboxLink"), // { host, secret }, once the phone is connected. With group: true it is a group's phone (group.js).
   state: load("mailboxState") ?? {}, // sent: a fingerprint, sentAt, readAt: which file the Mac has read, seen: the last songs version, leaderboard: the key to its page, problem
   busy: false,
   timer: null,
@@ -58,8 +58,8 @@ async function askMailbox(path, body) {
     headers: { Authorization: `Bearer ${toBase64url(await mailboxKey("access"))}` },
   });
   if (response.ok || (response.status === 404 && !body)) return response;
-  if (response.status === 404) throw new Error("The mailbox needs its new code first. On the Mac, run: uv run python -m pool.helper code");
-  throw new Error(response.status === 401 ? "The mailbox has another key now. Connect this phone again." : "The mailbox had a problem. It will try again.");
+  if (response.status === 404 && !inGroup()) throw new Error("The mailbox needs its new code first. On the Mac, run: uv run python -m pool.helper code");
+  throw new Error(response.status === 401 ? inGroup() ? "This invitation doesn't work anymore. Ask whoever invited you." : "The mailbox has another key now. Connect this phone again." : "The mailbox had a problem. It will try again.");
 }
 
 // ---------- swapping ----------
@@ -83,7 +83,7 @@ async function sendByMailbox() {
 
 async function receiveByMailbox() {
   // Builds before 24 passed over the leaderboard's key, and those before 26 the song lines, so the same file is read once more.
-  const seen = mailbox.state.leaderboard === undefined || load("songLines") === null ? "" : mailbox.state.seen ?? "";
+  const seen = (mailbox.state.leaderboard === undefined && !inGroup()) || load("songLines") === null ? "" : mailbox.state.seen ?? "";
   const response = await askMailbox(`songs?not=${seen}`);
   if (response.status !== 200) return;
   const bytes = new Uint8Array(await response.arrayBuffer());
@@ -100,7 +100,8 @@ async function receiveByMailbox() {
   const newest = Date.parse(pool.pack?.made_at);
   if (!(newest >= Date.parse(pack.made_at))) throw new Error(message); // Such as no space left.
   mailbox.state.seen = hexOf(bytes.slice(0, MAILBOX_NONCE));
-  const { phone_read, leaderboard } = JSON.parse(text);
+  const { phone_read, leaderboard, group } = JSON.parse(text);
+  if (inGroup()) return void (mailbox.state.name = typeof group === "string" ? group : ""); // A group makes its own leaderboard.
   mailbox.state.readAt = phone_read ?? null;
   mailbox.state.leaderboard = BOARD_KEY.test(leaderboard) ? leaderboard : null;
 }
@@ -111,8 +112,11 @@ async function syncMailbox() {
   const { link } = mailbox;
   const before = JSON.stringify([mailbox.state, pool.pack?.made_at]);
   try {
-    await sendByMailbox();
-    await receiveByMailbox();
+    if (inGroup()) await syncGroup();
+    else {
+      await sendByMailbox();
+      await receiveByMailbox();
+    }
     mailbox.state.problem = "";
   } catch (error) {
     // A lost connection has the browser's own words, which help nobody.
@@ -152,6 +156,7 @@ function readLink(text) {
 
 // Always asks first, because a link from a stranger would send the players' names to them.
 function askToConnect(link) {
+  if (inGroup()) return openDialog(`<h1>This phone is in a group</h1><p>It plays with ${esc(groupName())}. To connect it to a Mac, first leave the group, under Song pool, Your group.</p><button id="connect-no" class="ink wide">OK</button>`, { "connect-no": () => dialog.close() });
   openDialog(`<h1>Connect to your Mac?</h1>
     <p>Do this only if you just scanned the code on your own Mac. This phone will then send what was played, the players' names and your choices to it, and get new songs back, all by itself.</p>
     <p>Everything is locked on the way. Only this phone and your Mac have the key. The mailbox is at ${esc(link.host)}.</p>
@@ -169,10 +174,12 @@ function askToConnect(link) {
 
 // The camera opens the app with the key after the #. It is taken out of the address at once.
 function connectFromAddress() {
-  if (!location.hash.startsWith("#connect=")) return;
+  if (!/^#(connect|join)=/.test(location.hash)) return;
   const link = readLink(location.hash);
+  const invited = invitationIn(location.hash);
   history.replaceState(null, "", location.pathname);
   if (link) askToConnect(link);
+  if (invited) askToJoin(invited);
 }
 
 function disconnectMailbox() {

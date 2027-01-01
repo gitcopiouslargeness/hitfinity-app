@@ -8,12 +8,12 @@
 const songLines = () => (load("songLines") ?? []).map(PoolRules.readSong).filter(({ moment }) => moment === "win");
 const lineAnswers = () => new Map((load("lineAnswers") ?? []).map((entry) => [entry.key, entry.fits]));
 
-// The line for the end of this game: one that fits, heard longest ago. Nothing once the game has played its line.
+// The line for the end of this game: one that fits (a group gets only those), heard longest ago. Nothing once the game has played its line.
 function winningLine() {
   if (game.line) return null;
   const answers = lineAnswers();
   const played = load("linesPlayed") ?? {};
-  return songLines().filter(({ key }) => answers.get(key) === true)
+  return songLines().filter(({ key }) => inGroup() || answers.get(key) === true)
     .sort((a, b) => (played[a.key] ?? "").localeCompare(played[b.key] ?? ""))[0] ?? null;
 }
 
